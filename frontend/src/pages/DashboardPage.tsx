@@ -1,0 +1,129 @@
+import { useQuery } from '@tanstack/react-query'
+import { AlertTriangle, Bell, CalendarClock, CheckCircle2, Cpu, Newspaper, ShieldAlert, Siren, Skull } from 'lucide-react'
+import { Link } from 'react-router'
+import { CategoryBadges, ImportanceBadge, PageHeader, RunNowButton, RunStatusBadge, StatCard } from '@/components/common'
+import { Alert, Badge, Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
+import { api, type Dashboard } from '@/lib/api'
+import { formatDateTime, relativeTime } from '@/lib/utils'
+
+export function DashboardPage() {
+  const q = useQuery({ queryKey: ['dashboard'], queryFn: () => api<Dashboard>('/api/dashboard'), refetchInterval: 30_000 })
+  const d = q.data
+  const c = d?.collection
+  const notYet = <span title="Vulnerability intelligence arrives in milestone M5">—</span>
+
+  return (
+    <>
+      <PageHeader title="Dashboard" description="Microsoft news and security intelligence at a glance." actions={<RunNowButton />} />
+      {q.isError && <Alert>Could not load the dashboard: {(q.error as Error).message}</Alert>}
+
+      <section className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4" aria-label="News">
+        <StatCard label="New articles today" value={d?.news.new_today ?? '…'} icon={<Newspaper className="size-4" />} />
+        <StatCard
+          label="Unread articles"
+          value={d?.news.unread ?? '…'}
+          icon={<Bell className="size-4" />}
+          hint={d ? <Link className="text-primary hover:underline" to="/news?status=unread">Open unread</Link> : undefined}
+        />
+        <StatCard
+          label="Important & unread"
+          value={d?.news.important_unread ?? '…'}
+          tone={d && d.news.important_unread > 0 ? 'warning' : 'default'}
+          icon={<AlertTriangle className="size-4" />}
+          hint={d ? <Link className="text-primary hover:underline" to="/news?status=unread&importance=critical&importance=high">Review</Link> : undefined}
+        />
+        <StatCard
+          label="Last successful collection"
+          value={c?.last_success ? relativeTime(c.last_success.finished_at) : d ? 'Never' : '…'}
+          tone="muted"
+          icon={<CheckCircle2 className="size-4" />}
+          hint={c?.last_success ? formatDateTime(c.last_success.finished_at) : undefined}
+        />
+      </section>
+
+      <section className="grid gap-4 sm:grid-cols-3" aria-label="Vulnerabilities">
+        <StatCard label="New vulnerabilities" value={notYet} tone="muted" icon={<ShieldAlert className="size-4" />} hint="Available from milestone M5" />
+        <StatCard label="Critical vulnerabilities" value={notYet} tone="muted" icon={<Siren className="size-4" />} hint="Available from milestone M5" />
+        <StatCard label="Known exploited (CISA KEV)" value={notYet} tone="muted" icon={<Skull className="size-4" />} hint="Available from milestone M5" />
+      </section>
+
+      <div className="grid gap-4 lg:grid-cols-3">
+        <Card className="lg:col-span-2">
+          <CardHeader>
+            <CardTitle>Important unread news</CardTitle>
+          </CardHeader>
+          <CardContent>
+            {d && d.latest_important.length === 0 && <p className="text-sm text-muted-foreground">Nothing important waiting — well done.</p>}
+            <ul className="divide-y">
+              {d?.latest_important.map((a) => (
+                <li key={a.id} className="flex flex-col gap-1.5 py-3 first:pt-0 last:pb-0">
+                  <a href={a.url} target="_blank" rel="noreferrer noopener" className="font-medium hover:text-primary hover:underline">
+                    {a.title}
+                  </a>
+                  <div className="flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground">
+                    <ImportanceBadge value={a.importance} />
+                    <CategoryBadges categories={a.categories} max={3} />
+                    <span>
+                      {a.source_name} · {formatDateTime(a.published_at)}
+                    </span>
+                  </div>
+                </li>
+              ))}
+            </ul>
+            {d && (
+              <Link to="/news" className="mt-3 inline-block text-sm text-primary hover:underline">
+                All news →
+              </Link>
+            )}
+          </CardContent>
+        </Card>
+
+        <Card>
+          <CardHeader>
+            <CardTitle>Collection status</CardTitle>
+          </CardHeader>
+          <CardContent className="grid gap-3 text-sm">
+            <div className="flex items-center justify-between gap-2">
+              <span className="flex items-center gap-2 text-muted-foreground">
+                <Cpu className="size-4" /> Worker
+              </span>
+              {c ? c.worker.online ? <Badge variant="success">Online</Badge> : <Badge variant="destructive">Offline</Badge> : '…'}
+            </div>
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-muted-foreground">Last run</span>
+              {c?.last_run ? (
+                <Link to="/collection" className="flex items-center gap-2 hover:underline">
+                  #{c.last_run.id} <RunStatusBadge status={c.last_run.status} />
+                </Link>
+              ) : (
+                <span>—</span>
+              )}
+            </div>
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-muted-foreground">Sources with errors</span>
+              {c ? (
+                c.failing_sources > 0 ? (
+                  <Link to="/sources" className="text-destructive hover:underline">
+                    {c.failing_sources}
+                  </Link>
+                ) : (
+                  <span>0</span>
+                )
+              ) : (
+                '…'
+              )}
+            </div>
+            <div className="flex items-center justify-between gap-2">
+              <span className="flex items-center gap-2 text-muted-foreground">
+                <CalendarClock className="size-4" /> Next scheduled
+              </span>
+              <span>{c ? formatDateTime(c.next_scheduled_at) : '…'}</span>
+            </div>
+            {c && <p className="text-xs text-muted-foreground">Schedule: {c.schedule}</p>}
+            {c?.last_run?.error_summary && <Alert>{c.last_run.error_summary}</Alert>}
+          </CardContent>
+        </Card>
+      </div>
+    </>
+  )
+}

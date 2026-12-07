@@ -80,6 +80,25 @@ def ensure_admin() -> None:
         _ensure(db, get_settings())
 
 
+def seed() -> None:
+    from app.news.sources import seed_sources
+
+    with session_scope() as db:
+        seed_sources(db)
+
+
+def collect_now() -> None:
+    """Queue a manual run and execute it in this process (useful for testing a deployment)."""
+    from app.collection.runner import RunAlreadyActive, enqueue_run, process_queue
+
+    with session_scope() as db:
+        try:
+            enqueue_run(db, "manual")
+        except RunAlreadyActive as e:
+            log.info("a run is already queued or running", extra={"run_id": e.run.id})
+    process_queue()
+
+
 def reset_password(username: str) -> None:
     from app.services.auth import set_password
 
@@ -111,6 +130,7 @@ def main(argv: list[str] | None = None) -> int:
     rp = sub.add_parser("reset-password")
     rp.add_argument("username")
     sub.add_parser("worker-healthy")
+    sub.add_parser("collect")
     args = parser.parse_args(argv)
 
     if args.cmd == "worker-healthy":  # runs every few seconds: no logging setup, no DB
@@ -119,7 +139,10 @@ def main(argv: list[str] | None = None) -> int:
     configure_logging(get_settings().log_level)
     if args.cmd == "prestart":
         migrate()
+        seed()
         ensure_admin()
+    elif args.cmd == "collect":
+        collect_now()
     elif args.cmd == "migrate":
         migrate()
     elif args.cmd == "reset-password":

@@ -61,11 +61,25 @@ def _schema() -> Iterator[None]:
     get_engine().dispose()
 
 
+TABLES = [
+    "users",
+    "user_sessions",
+    "login_attempts",
+    "app_settings",
+    "worker_heartbeats",
+    "sources",
+    "articles",
+    "article_user_state",
+    "collection_runs",
+    "collection_run_steps",
+]
+
+
 @pytest.fixture(autouse=True)
 def _clean_tables() -> Iterator[None]:
     """Every test starts with empty tables plus the bootstrapped admin."""
     with get_engine().begin() as conn:
-        conn.execute(text("TRUNCATE users, user_sessions, login_attempts, app_settings, worker_heartbeats CASCADE"))
+        conn.execute(text(f"TRUNCATE {', '.join(TABLES)} RESTART IDENTITY CASCADE"))
     ensure_admin()
     yield
 

@@ -1,0 +1,802 @@
+<!DOCTYPE html><html><body><main
+					id="main"
+					role="main"
+					class="layout-body-main "
+					data-bi-name="content"
+					lang="en-us"
+					dir="ltr"
+				>
+					
+			<div
+		id="ms--content-header"
+		class="content-header default-focus border-bottom-none"
+		data-bi-name="content-header"
+	>
+		<div class="content-header-controls margin-xxs margin-inline-sm-tablet">
+			<button
+				type="button"
+				class="contents-button button button-sm margin-right-xxs"
+				data-bi-name="contents-expand"
+				aria-haspopup="true"
+				data-contents-button
+			>
+				<span class="icon" aria-hidden="true"><span class="docon docon-menu"></span></span>
+				<span class="contents-expand-title"> Table of contents </span>
+			</button>
+			<button
+				type="button"
+				class="ap-collapse-behavior ap-expanded button button-sm"
+				data-bi-name="ap-collapse"
+				aria-controls="action-panel"
+			>
+				<span class="icon" aria-hidden="true"><span class="docon docon-exit-mode"></span></span>
+				<span>Exit editor mode</span>
+			</button>
+		</div>
+	</div> 
+		<div
+			id="action-panel"
+			role="region"
+			aria-label="Action Panel"
+			class="action-panel"
+			tabindex="-1"
+		></div>
+	
+			<div
+				data-main-column
+				class="reading-width margin-inline-auto layout-padding padding-top-none padding-top-sm-tablet padding-bottom-sm"
+			>
+				<div>
+					
+		<div id="article-header" class="background-color-body margin-bottom-xs display-none-print">
+			<div class="display-flex align-items-center justify-content-space-between">
+				
+		<details
+			id="article-header-breadcrumbs-overflow-popover"
+			class="popover popover-left"
+			data-for="article-header-breadcrumbs"
+		>
+			<summary
+				class="button button-clear button-primary button-sm inner-focus"
+				aria-label="All breadcrumbs"
+			>
+				<span class="icon" aria-hidden="true">
+					<span class="docon docon-more"></span>
+				</span>
+			</summary>
+			<div id="article-header-breadcrumbs-overflow" class="popover-content"></div>
+		</details>
+
+		<bread-crumbs
+			id="article-header-breadcrumbs"
+			role="group"
+			aria-label="Breadcrumbs"
+			data-test-id="article-header-breadcrumbs"
+			class="overflow-hidden flex-grow-1 margin-right-sm margin-right-md-tablet margin-right-lg-desktop margin-left-negative-xxs padding-left-xxs"
+		></bread-crumbs>
+	 
+		<div
+			id="article-header-page-actions"
+			class="opacity-none margin-left-auto display-flex flex-wrap-no-wrap align-items-stretch"
+		>
+			
+		<button
+			class="button button-sm border-none inner-focus display-none-tablet flex-shrink-0 "
+			data-bi-name="ask-learn-assistant-entry"
+			data-test-id="ask-learn-assistant-modal-entry-mobile"
+			data-ask-learn-modal-entry
+			
+			type="button"
+			style="min-width: max-content;"
+			aria-expanded="false"
+			aria-label="Ask Learn"
+			hidden
+		>
+			<span class="icon" aria-hidden="true">
+				<span class="docon docon-chat-sparkle-fill gradient-ask-learn-logo"></span>
+			</span>
+		</button>
+		<button
+			class="button button-sm display-none display-inline-flex-tablet display-none-desktop flex-shrink-0 margin-right-xxs border-color-ask-learn "
+			data-bi-name="ask-learn-assistant-entry"
+			
+			data-test-id="ask-learn-assistant-modal-entry-tablet"
+			data-ask-learn-modal-entry
+			type="button"
+			style="min-width: max-content;"
+			aria-expanded="false"
+			hidden
+		>
+			<span class="icon font-size-lg" aria-hidden="true">
+				<span class="docon docon-chat-sparkle-fill gradient-ask-learn-logo"></span>
+			</span>
+			<span>Ask Learn</span>
+		</button>
+		<button
+			class="button button-sm display-none flex-shrink-0 display-inline-flex-desktop margin-right-xxs border-color-ask-learn "
+			data-bi-name="ask-learn-assistant-entry"
+			
+			data-test-id="ask-learn-assistant-flyout-entry"
+			data-ask-learn-flyout-entry
+			data-flyout-button="toggle"
+			type="button"
+			style="min-width: max-content;"
+			aria-expanded="false"
+			aria-controls="ask-learn-flyout"
+			hidden
+		>
+			<span class="icon font-size-lg" aria-hidden="true">
+				<span class="docon docon-chat-sparkle-fill gradient-ask-learn-logo"></span>
+			</span>
+			<span>Ask Learn</span>
+		</button>
+	 
+
+			<details class="popover popover-right" id="article-header-page-actions-overflow">
+				<summary
+					class="justify-content-flex-start button button-clear button-sm button-primary inner-focus"
+					aria-label="More actions"
+					aria-expanded="false"
+					title="More actions"
+				>
+					<span class="icon" aria-hidden="true">
+						<span class="docon docon-more-vertical"></span>
+					</span>
+				</summary>
+				<div class="popover-content">
+					
+		<button
+			type="button"
+			id="ms--focus-mode-button"
+			data-focus-mode
+			data-bi-name="focus-mode-entry"
+			data-page-action-item="overflow-all"
+			data-popover-close
+			class="button button-clear button-sm button-block justify-content-flex-start text-align-left inner-focus display-none display-inline-flex-tablet"
+		>
+			<span class="icon" aria-hidden="true">
+				<span class="docon docon-glasses"></span>
+			</span>
+			<span>Reading mode</span>
+		</button>
+	 
+		<button
+			data-page-action-item="overflow-mobile"
+			type="button"
+			class="display-block-layout-menu-collapsed button-block button-sm inner-focus button button-clear display-none-tablet justify-content-flex-start text-align-left"
+			data-bi-name="contents-expand"
+			data-contents-button
+			data-popover-close
+		>
+			<span class="icon" aria-hidden="true"
+				><span class="docon docon-editor-list-bullet"></span
+			></span>
+			<span class="contents-expand-title">Table of contents</span>
+		</button>
+	 
+		<a
+			id="lang-link-overflow"
+			class="button-sm inner-focus button button-clear button-block justify-content-flex-start text-align-left"
+			data-bi-name="language-toggle"
+			data-page-action-item="overflow-all"
+			data-check-hidden="true"
+			data-read-in-link
+			href="#"
+			hidden
+		>
+			<span class="icon" aria-hidden="true" data-read-in-link-icon>
+				<span class="docon docon-locale-globe"></span>
+			</span>
+			<span data-read-in-link-text>Read in English</span>
+		</a>
+	
+					
+		<button
+			type="button"
+			class="collection button button-clear button-sm button-block justify-content-flex-start text-align-left inner-focus"
+			data-list-type="collection"
+			data-bi-name="collection"
+			data-page-action-item="overflow-all"
+			data-check-hidden="true"
+			data-popover-close
+		>
+			<span class="icon" aria-hidden="true">
+				<span class="docon docon-circle-addition"></span>
+			</span>
+			<span class="collection-status">Add</span>
+		</button>
+	 
+		<button
+			type="button"
+			class="collection button button-block button-clear button-sm justify-content-flex-start text-align-left inner-focus"
+			data-list-type="plan"
+			data-bi-name="plan"
+			data-page-action-item="overflow-all"
+			data-check-hidden="true"
+			data-popover-close
+			hidden
+		>
+			<span class="icon" aria-hidden="true">
+				<span class="docon docon-circle-addition"></span>
+			</span>
+			<span class="plan-status">Add to Plans</span>
+		</button>
+	 
+					
+		<a
+			data-contenteditbtn
+			class="button button-clear button-block button-sm inner-focus justify-content-flex-start text-align-left text-decoration-none"
+			data-bi-name="edit"
+			data-page-action-item="overflow-all"
+			data-check-hidden="true"
+			hidden
+			href="https://github.com/MicrosoftDocs/memdocs/blob/main/intune/whats-new/index.md"
+			data-original_content_git_url="https://github.com/MicrosoftDocs/memdocs-pr/blob/live/intune/whats-new/index.md"
+			data-original_content_git_url_template="{repo}/blob/{branch}/intune/whats-new/index.md"
+			data-pr_repo=""
+			data-pr_branch=""
+		>
+			<span class="icon" aria-hidden="true">
+				<span class="docon docon-edit-outline"></span>
+			</span>
+			<span>Edit</span>
+		</a>
+	  
+		<hr class="margin-block-xxs" />
+		
+				<button
+					class="button button-block button-clear button-sm justify-content-flex-start text-align-left inner-focus"
+					type="button"
+					data-bi-name="copy-markdown"
+					data-page-action-item="overflow-all"
+					data-copy-markdown
+					data-copy-state="idle"
+					data-check-hidden="true"
+				>
+					<span class="icon color-primary" aria-hidden="true">
+						<span data-show-when="idle" class="docon docon-code-lang"></span>
+						<span data-show-when="loading" class="loader" hidden></span>
+						<span data-show-when="success" class="docon docon-check-mark" hidden></span>
+					</span>
+					<span>Copy Markdown</span>
+				</button>
+		   
+				<button
+					class="button button-block button-clear button-sm justify-content-flex-start text-align-left inner-focus"
+					type="button"
+					data-bi-name="print"
+					data-page-action-item="overflow-all"
+					data-popover-close
+					data-print-page
+					data-check-hidden="true"
+				>
+					<span class="icon color-primary" aria-hidden="true">
+						<span class="docon docon-print"></span>
+					</span>
+					<span>Print</span>
+				</button>
+		  
+	
+				</div>
+			</details>
+		</div>
+	
+			</div>
+		</div>
+	  
+		<!-- privateUnauthorizedTemplate is hidden by default -->
+		<div unauthorized-private-section data-bi-name="permission-content-unauthorized-private" hidden>
+			<hr class="hr margin-top-xs margin-bottom-sm" />
+			<div class="notification notification-info">
+				<div class="notification-content">
+					<p class="margin-top-none notification-title">
+						<span class="icon" aria-hidden="true"
+							><span class="docon docon-exclamation-circle-solid"></span
+						></span>
+						<span>Note</span>
+					</p>
+					<p class="margin-top-none authentication-determined not-authenticated">
+						Access to this page requires authorization. You can try <a class="docs-sign-in" href="#" data-bi-name="permission-content-sign-in">signing in</a> or <a  class="docs-change-directory" data-bi-name="permisson-content-change-directory">changing directories</a>.
+					</p>
+					<p class="margin-top-none authentication-determined authenticated">
+						Access to this page requires authorization. You can try <a class="docs-change-directory" data-bi-name="permisson-content-change-directory">changing directories</a>.
+					</p>
+				</div>
+			</div>
+		</div>
+	
+					<div class="content"><h1 id="whats-new-in-microsoft-intune">What's new in Microsoft Intune</h1></div>
+					
+		<div
+			id="article-metadata"
+			data-bi-name="article-metadata"
+			data-test-id="article-metadata"
+			class="page-metadata-container display-flex gap-xxs justify-content-space-between align-items-center flex-wrap-wrap"
+		>
+			 
+				<div
+					id="user-feedback"
+					class="margin-block-xxs display-none display-none-print"
+					hidden
+					data-hide-on-archived
+				>
+					
+		<button
+			id="user-feedback-button"
+			data-test-id="conceptual-feedback-button"
+			class="button button-sm button-clear button-primary display-none"
+			type="button"
+			data-bi-name="user-feedback-button"
+			data-user-feedback-button
+			hidden
+		>
+			<span class="icon" aria-hidden="true">
+				<span class="docon docon-like"></span>
+			</span>
+			<span>Feedback</span>
+		</button>
+	
+				</div>
+		  
+		</div>
+	 
+		<div data-id="ai-summary" class="display-none-print">
+			<div id="ms--ai-summary-cta" class="margin-top-xs display-flex align-items-center">
+				<span class="icon" aria-hidden="true">
+					<span class="docon docon-sparkle-fill gradient-text-vivid"></span>
+				</span>
+				<button
+					id="ms--ai-summary"
+					type="button"
+					class="tag tag-sm tag-suggestion margin-left-xxs"
+					data-test-id="ai-summary-cta"
+					data-bi-name="ai-summary-cta"
+					data-an="ai-summary"
+				>
+					<span class="ai-summary-cta-text">
+						Summarize this article for me
+					</span>
+				</button>
+			</div>
+			<!-- Slot where the client will render the summary card after the user clicks the CTA -->
+			<div id="ms--ai-summary-header" class="margin-top-xs"></div>
+		</div>
+	 
+		<nav
+			id="center-doc-outline"
+			class="doc-outline display-none-desktop display-none-print margin-bottom-sm"
+			data-bi-name="intopic toc"
+			aria-label="In this article"
+		>
+			<h2 id="ms--in-this-article" class="title is-6 margin-block-xs">
+				In this article
+			</h2>
+		</nav>
+	 <div class="content"><p>Learn what's new each week in Microsoft Intune.</p>
+<p>You can also read:</p>
+<ul>
+<li><a href="#notices" data-linktype="self-bookmark"><strong>Important notices</strong></a></li>
+<li><a href="archive" data-linktype="relative-path">Past releases</a> in the What's new archive</li>
+<li>Information about <a href="../fundamentals/servicing-information" data-linktype="relative-path">how Intune service updates are released</a></li>
+</ul>
+<div class="NOTE">
+<p>Note</p>
+<p>Each monthly <a href="../fundamentals/servicing-information" data-linktype="relative-path">service update</a> is rolled out gradually to help ensure quality and reliability. Updates are first validated in Microsoft internal environments, then to a small set of customer datacenters before expanding worldwide over the course of several days to a week. Some tenants might see changes before other tenants. The rollout is carefully monitored and might be paused or delayed to protect customers, which can affect timing.</p>
+<p>Some features may gradually roll out over several weeks.</p>
+<p>For a list of upcoming Intune feature releases, see <a href="in-development" data-linktype="relative-path">In development for Microsoft Intune</a>.</p>
+<p>For new information about Windows Autopilot solutions, see:</p>
+<ul>
+<li><a href="/en-us/autopilot/device-preparation/whats-new" data-linktype="absolute-path">Windows Autopilot device preparation: What's new</a></li>
+<li><a href="/en-us/autopilot/whats-new" data-linktype="absolute-path">Windows Autopilot: What's new</a></li>
+</ul>
+</div>
+<p>You can use RSS to be notified when this page is updated. For more information, see <a href="../fundamentals/use-docs#notifications" data-linktype="relative-path">How to use the docs</a>.</p>
+<!-- **RSS feed**: Get notified when this page is updated by copying and pasting the following URL into your feed reader: `https://learn.microsoft.com/api/search/rss?search=%22What%27s+new+in+microsoft+intune%3F+-+Azure%22&locale=en-us` -->
+<!-- Common categories - in this order:
+
+### Advanced capabilities (formerly "Microsoft Intune Suite")
+### App management
+### Device configuration
+### Device enrollment
+### Device management
+### Device security
+### Intune apps
+### Monitor and troubleshoot
+### Role-based access control
+### Scripts
+### Tenant administration
+
+-->  
+<h2 id="week-of-november-30-2026">Week of November 30, 2026</h2>
+<h3 id="app-management">App management</h3>
+<h4 id="install-available-declarative-vpp-and-lob-apps-in-company-portal">Install available declarative VPP and LOB apps in Company Portal<!-- 30483698 --></h4>
+<p>The iOS/iPadOS Company Portal app now supports apps managed through declarative device management (DDM) and assigned as <strong>Available for enrolled devices</strong>, including both Apple volume-purchased (VPP) apps and line-of-business (LOB) apps. Admins can assign these apps to user groups so users can choose and install them from the <strong>Apps</strong> tab on their enrolled iPhone or iPad.</p>
+<div class="IMPORTANT">
+<p>Important</p>
+<p>The iOS/iPadOS Company Portal app itself must be configured as a DDM-managed app to display available DDM app assignments. This requirement applies to both VPP and line-of-business (LOB) apps.</p>
+</div>
+<p>For more information, see <a href="../app-management/deployment/manage-vpp-apple#assign-a-volume-purchased-app" data-linktype="relative-path">Manage Apple volume-purchased apps</a> and <a href="../app-management/deployment/add-lob-ios#step-3---assignments" data-linktype="relative-path">Add an iOS/iPadOS line-of-business app</a>.</p>
+<div class="checklist">
+<p>Applies to:</p>
+<ul>
+<li>iOS/iPadOS</li>
+</ul>
+</div>
+<h2 id="week-of-november-16-2026-service-release-2611">Week of November 16, 2026 (Service release 2611)</h2>
+<h3 id="microsoft-intune-suite">Microsoft Intune Suite</h3>
+<h4 id="share-device-diagnostics-during-remote-help-sessions-on-windows">Share device diagnostics during Remote Help sessions on Windows<!-- 39620789 --></h4>
+<p>Microsoft Intune Remote Help now supports sharing device diagnostics during attended Windows sessions. After the Sharer (end user) consents, helpdesk agents can review system details and resource usage to troubleshoot faster. End users can view the shared data and stop sharing at any time. Declining the request doesn't end the Remote Help session, so assistance can continue without sharing diagnostics. This feature is rolling out.</p>
+<p>For more information, see <a href="../remote-help/start-session#use-diagnostic-data-reports-in-attended-windows-sessions" data-linktype="relative-path">Use diagnostic data reports in attended Windows sessions</a>.</p>
+<div class="checklist">
+<p>Applies to:</p>
+<ul>
+<li>Windows</li>
+</ul>
+</div>
+<h3 id="app-management-1">App management</h3>
+<h4 id="keep-work-files-in-onedrive-for-business-with-edge-for-business-on-windows">Keep work files in OneDrive for Business with Edge for Business on Windows<!-- 13795187 --></h4>
+<p>Microsoft Intune now supports controlling where Microsoft Edge for Business saves downloaded work files on Windows. In your Windows app protection policy, set <strong>Send org data to</strong> to <strong>Selected apps</strong> and select OneDrive for Business as the allowed destination. Downloads from the Edge work profile go to OneDrive for Business instead of the local disk. This capability requires Microsoft Edge version 158 or later.</p>
+<p>The new setting is:</p>
+<ul>
+<li><strong>Allowed data destinations</strong>: Select <strong>OneDrive for Business</strong> to allow work-file downloads to OneDrive for Business.</li>
+</ul>
+<p>For more information, see <a href="../app-management/protection/ref-settings-windows#data-transfer" data-linktype="relative-path">Data transfer app protection policy settings for Windows</a>.</p>
+<div class="checklist">
+<p>Applies to:</p>
+<ul>
+<li>Windows</li>
+</ul>
+</div>
+<h4 id="newly-available-protected-apps-for-intune">Newly available protected apps for Intune<!-- 40020309,40020927,40021112,40034310,40034332,40034283,40036769,40036796,40036804,40036882 --></h4>
+<p>The following protected apps are now available for Microsoft Intune:</p>
+<ul>
+<li>EnGlobe Mobile by Corporatek Inc. (iOS)</li>
+<li>Everbridge 360 by Everbridge, Inc. (iOS, Android)</li>
+<li>Hypergate Files for Intune by Hypergate (Android)</li>
+<li>Newcode by Newcode.ai (iOS)</li>
+<li>Ramp by Ramp Business Corporation (iOS)</li>
+<li>Reliaquest GreyMatter by Reliaquest (iOS, Android)</li>
+<li>Rogo AI by Rogo Technologies, Inc. (iOS)</li>
+<li>Rogo AI (Intune Wrapped) by Rogo Technologies, Inc. (iOS)</li>
+<li>ShareCRM by FORSHARE PTE. LTD. (iOS, Android)</li>
+<li>Zoho Mail - Intune by Zoho Corporation (iOS, Android)</li>
+</ul>
+<p>For more information about protected apps, see <a href="/en-us/intune/app-management/ref-protected-apps" data-linktype="absolute-path">Microsoft Intune protected apps</a>.</p>
+<h3 id="device-configuration">Device configuration</h3>
+<h4 id="new-and-updated-settings-for-windows-in-the-settings-catalog">New and updated settings for Windows in the settings catalog<!-- 39852861 --></h4>
+<p>Microsoft Intune now includes updated Microsoft Edge and Google Chrome administrative templates and new Cloud PC device reset settings in the Windows settings catalog. You can configure these policies in a Windows settings catalog profile.</p>
+<p>The Microsoft Edge template refresh includes these new settings:</p>
+<ul>
+<li>Microsoft Edge 154: <code>AutofillSettings</code></li>
+<li>Microsoft Edge 156: <strong>Control Remix availability</strong> (<code>RemixAvailability</code>), available for devices and users</li>
+<li>Microsoft Edge 157: <code>AllHttpAuthSchemesAllowedForProxies</code></li>
+<li>Microsoft Edge 157: <code>BlueprintGWAAvailability</code></li>
+<li>Microsoft Edge 157: <code>CloudManagementEnrollmentToken</code></li>
+</ul>
+<p>Microsoft Edge 155 updates existing policy text without adding settings. The Google Chrome templates are updated to version 153.0.8010.53.</p>
+<p>The <strong>CloudPCDevice</strong> policy area includes two device-scoped reset settings:</p>
+<ul>
+<li><code>AllowAuthenticatedUserReset</code> controls refresh or full reset for authenticated users.</li>
+<li><code>AllowAnyUserReset</code> controls refresh or full reset without requiring authentication.</li>
+</ul>
+<p>For more information, see <a href="/en-us/deployedge/microsoft-edge-policies" data-linktype="absolute-path">Microsoft Edge policies</a>, <a href="../device-configuration/settings-catalog/" data-linktype="relative-path">Create a policy using settings catalog</a>, and <a href="/en-us/windows/client-management/mdm/policy-csp-cloudpcdevice" data-linktype="absolute-path">CloudPCDevice Policy CSP</a>.</p>
+<div class="checklist">
+<p>Applies to:</p>
+<ul>
+<li>Windows, subject to each setting's supported device and OS applicability</li>
+</ul>
+</div>
+<h4 id="automate-tasks-with-local-actions-on-android-enterprise-devices">Automate tasks with local actions on Android Enterprise devices<!-- 27400266 --></h4>
+<p>Microsoft Intune now supports local actions for Android Enterprise fully managed and dedicated devices. You can automate tasks in response to device restarts, Managed Home Screen sign-in or sign-out, power connection changes, and scheduled times. Configure up to five actions for each event, such as launching an app activity, sending a broadcast intent, or signing out of Managed Home Screen.</p>
+<div class="checklist">
+<p>Applies to:</p>
+<ul>
+<li>Android Enterprise fully managed devices</li>
+<li>Android Enterprise dedicated devices</li>
+</ul>
+</div>
+<h4 id="new-settings-for-macos-in-the-settings-catalog">New settings for macOS in the settings catalog<!-- 40136314 --></h4>
+<p>Microsoft Intune now includes new settings for macOS in the settings catalog. You can manage Exchange Web Services (EWS) retirement alerts, configure Microsoft Edge browsing and Copilot experiences, and control AI agent runtime protection with Microsoft Defender for Endpoint. These additions help you tailor device configurations to your organization.</p>
+<p><strong>Declarative Device Management</strong> &gt; <strong>Account</strong> &gt; <strong>Account Settings</strong> (macOS 27.2 and later):</p>
+<ul>
+<li><strong>Allow EWS Retirement Alerts</strong></li>
+</ul>
+<p><strong>Microsoft Edge</strong>:</p>
+<ul>
+<li><strong>Enable clipboard suggestions in the address bar</strong></li>
+<li><strong>Allow browsing with Copilot</strong></li>
+<li><strong>Allow socket pool size randomization for proxies</strong></li>
+<li><strong>Use KDC policy to delegate credentials</strong></li>
+<li><strong>Allow Back/Forward Cache for WebSockets</strong></li>
+<li><strong>Enforce Edge guest mode</strong></li>
+<li><strong>Browsing with Copilot allowed URLs</strong></li>
+<li><strong>Browsing with Copilot blocked URLs</strong></li>
+<li><strong>Configure Discover/Work feed tab visibility</strong></li>
+<li><strong>Enable Copilot address bar suggestions</strong></li>
+<li><strong>Allow Cowork to take actions on your behalf</strong></li>
+<li><strong>Enable the Copilot new tab page</strong></li>
+<li><strong>Enable opaque origins for data URLs in Web Workers</strong></li>
+<li><strong>Set default download directory</strong></li>
+<li><strong>Enable service-based extraction for Reading Mode</strong></li>
+<li><strong>Allow sites to make network requests to the local device</strong></li>
+<li><strong>Force foreground priority for specific URLs</strong></li>
+<li><strong>Enable saving passkeys to the password manager</strong></li>
+<li><strong>Background automatic relaunch when all browser windows are closed</strong></li>
+<li><strong>Enable strict MIME type checking for worker scripts</strong></li>
+<li><strong>Allow Local Fonts permission on specified sites</strong></li>
+<li><strong>Enable extended lifetime for SharedWorkers</strong></li>
+<li><strong>Block sites from making requests to local network endpoints</strong></li>
+<li><strong>Show a warning before quitting</strong></li>
+<li><strong>Enable editing profile in settings</strong></li>
+<li><strong>Allow specified sites to access file URLs in the PDF Viewer</strong></li>
+<li><strong>Force foreground priority for all tabs</strong></li>
+<li><strong>Block Local Fonts permission on specified sites</strong></li>
+<li><strong>Set default Copilot new tab feed to Work or Discover</strong></li>
+<li><strong>Override IP address space mappings</strong></li>
+<li><strong>Default Local Fonts permission</strong></li>
+<li><strong>Allow idle detection on specified sites</strong></li>
+<li><strong>Allow sites to make requests to local network endpoints</strong></li>
+<li><strong>Set IPv6 route-probe address for PAC scripts</strong></li>
+<li><strong>Control Microsoft Edge Safe Hosting Extension</strong></li>
+<li><strong>Make storage quota APIs return static values</strong></li>
+<li><strong>Enable standardized browser zoom behavior</strong></li>
+<li><strong>Set IPv4 route-probe address for PAC scripts</strong></li>
+<li><strong>Enable user web app installation from the browser</strong></li>
+<li><strong>Allow M365 authentication popups in work profiles</strong></li>
+<li><strong>Enable Edge sign-in using non-Microsoft accounts</strong></li>
+<li><strong>Default idle detection permission</strong></li>
+<li><strong>Control availability of XSLT</strong></li>
+<li><strong>Allow Local Network Access in subframes without explicit delegation</strong></li>
+<li><strong>Block idle detection on specified sites</strong></li>
+<li><strong>Block sites from making network requests to the local device</strong></li>
+</ul>
+<p><strong>Microsoft Defender</strong>:</p>
+<ul>
+<li><strong>AI Agent Network Inspection</strong></li>
+<li><strong>AI Agent Protection</strong></li>
+</ul>
+<div class="checklist">
+<p>Applies to:</p>
+<ul>
+<li>macOS</li>
+</ul>
+</div>
+<h4 id="group-exclusions-and-built-in-group-targeting-for-powershell-scripts-on-windows">Group exclusions and built-in group targeting for PowerShell scripts on Windows<!-- 40352989 --></h4>
+<p>Microsoft Intune now supports group exclusions and the built-in <strong>All Users</strong> and <strong>All Devices</strong> groups for PowerShell script assignments on Windows. You can target scripts broadly, then exclude selected groups to keep the assignment focused on the users or devices that need it. This brings script assignments in line with other Intune workloads and gives you more control over deployment scope.</p>
+<p>For more information, see <a href="../device-management/tools/run-powershell-scripts-windows" data-linktype="relative-path">Use PowerShell scripts on Windows devices in Intune</a>.</p>
+<div class="checklist">
+<p>Applies to:</p>
+<ul>
+<li>Windows</li>
+</ul>
+</div>
+<h3 id="device-enrollment">Device enrollment</h3>
+<h4 id="require-google-workspace-authentication-on-android-enterprise-devices">Require Google Workspace authentication on Android Enterprise devices<!-- 36123845 --></h4>
+<p>Microsoft Intune supports requiring users to authenticate with a managed Google Account from your organization's Google Workspace domain on supported Android Enterprise devices. This gives users access to the Google apps and services assigned to their organizational account. The policy doesn't change the Microsoft Entra account associated with the Intune-managed device.</p>
+<p>This capability was previously available for corporate-owned, fully managed devices and corporate-owned devices with a work profile. It now also supports personally owned devices with a work profile managed through the Android Management API.</p>
+<p>Configure <strong>Require users to authenticate with a Google Workspace account</strong> in an Android Enterprise settings catalog policy and set it to <strong>True</strong>. You can assign the policy before enrollment or to devices that are already enrolled. Your organization must have a managed Google domain, a verified Google Workspace domain, and managed Google Accounts for the targeted users.</p>
+<p>For more information, see <a href="https://techcommunity.microsoft.com/blog/intunecustomersuccess/require-google-workspace-authentication-on-android-enterprise-devices-with-micro/4565954" data-linktype="external">Require Google Workspace authentication on Android Enterprise devices with Microsoft Intune</a>.</p>
+<div class="checklist">
+<p>Applies to:</p>
+<ul>
+<li>Android Enterprise corporate-owned, fully managed devices</li>
+<li>Android Enterprise corporate-owned devices with a work profile</li>
+<li>Android Enterprise personally owned devices with a work profile managed through the Android Management API</li>
+</ul>
+</div>
+<h4 id="increase-intune-management-agent-check-ins-on-macos">Increase Intune management agent check-ins on macOS<!-- 38509729,38885244 --></h4>
+<p>Microsoft Intune now increases check-in frequency for the Intune management agent on newly enrolled macOS devices. During onboarding, the agent checks every three minutes for 15 minutes and then every 15 minutes for two hours. This helps apps, scripts, and related assignments reach devices sooner without admin or user action.</p>
+<p>After enrollment, the regular Intune management agent check-in cadence changes from about eight hours to one hour. Service-controlled hourly check-ins help deliver newly assigned apps, scripts, and dynamic-group updates sooner, without admin or user action.</p>
+<p>For more information, see <a href="../device-configuration/troubleshoot-device-profiles#policy-refresh-intervals" data-linktype="relative-path">Common questions, answers, and scenarios with policies and profiles in Microsoft Intune</a>.</p>
+<div class="checklist">
+<p>Applies to:</p>
+<ul>
+<li>macOS</li>
+</ul>
+</div>
+<h3 id="device-management">Device management</h3>
+<h4 id="maintenance-windows-for-operating-system-and-driver-updates-on-windows">Maintenance windows for operating system and driver updates on Windows<!-- 34444997 --></h4>
+<p>Microsoft Intune now supports maintenance windows for operating system and driver updates on Windows devices. You can choose which update operations run during a window and configure its start date, time, duration, and repeat schedule. To create a profile, go to <strong>Devices</strong> &gt; <strong>Manage devices</strong> &gt; <strong>Maintenance windows</strong> &gt; <strong>Create profile</strong>. These controls help you schedule update activity during planned maintenance periods.</p>
+<p>For more information, see <a href="/en-us/windows/client-management/mdm/policy-csp-update" data-linktype="absolute-path">Policy CSP - Update</a>.</p>
+<div class="checklist">
+<p>Applies to:</p>
+<ul>
+<li>Windows</li>
+</ul>
+</div>
+<h4 id="configure-evaluation-frequency-for-custom-compliance-scripts-on-windows">Configure evaluation frequency for custom compliance scripts on Windows<!-- 39878529 --></h4>
+<p>Microsoft Intune now supports configurable evaluation intervals for custom compliance scripts on managed Windows devices. You can choose intervals of 15 minutes, 30 minutes, or one to eight hours to match your compliance and operational requirements. This flexibility helps you balance compliance responsiveness with device resource use.</p>
+<div class="checklist">
+<p>Applies to:</p>
+<ul>
+<li>Windows</li>
+</ul>
+</div>
+<p><a name="public-preview-manage-windows-server-devices-with-microsoft-intune"></a></p>
+<h4 id="manage-windows-server-devices-with-microsoft-intune-insider-preview">Manage Windows Server devices with Microsoft Intune (Insider preview)<!-- 38122387 --></h4>
+<div class="IMPORTANT">
+<p>Important</p>
+<p>Windows Server management in Microsoft Intune is for testing and evaluation in nonproduction environments only. Microsoft doesn't support production use of Windows Server management in Intune.</p>
+</div>
+<p>Microsoft Intune now includes management for eligible <a href="https://www.microsoft.com/en-us/software-download/windowsinsiderpreviewserver" data-linktype="external">Windows Server Insider preview builds</a>. Use familiar Intune workflows to manage Windows Server devices alongside Windows devices.</p>
+<div class="NOTE">
+<p>Note</p>
+<p>Only <a href="/en-us/windows-insider/business/server-get-started" data-linktype="absolute-path">Windows Server Insider preview builds</a> can be enrolled in Microsoft Intune. Server enrollment is not supported in production Intune environments.</p>
+<p>Windows Server management in Intune and the Windows Insider Program are available through opt-in. Follow the linked registration and download instructions, then register and sign in before downloading a build.</p>
+<p>This is prerelease software. Windows Server Insider Preview builds may be substantially modified before they are commercially released. These builds are for testing purposes only, and not for production use. Microsoft is not obligated to provide any support services for this preview software.</p>
+</div>
+<p>This preview includes persistent physical servers and virtual machines (VMs) running Desktop Experience, including persistent single-session hosts. Server Core, multisession, ephemeral, and nonpersistent hosts aren't included.</p>
+<p>Before enabling server enrollment, review existing Windows policy and app assignments. Use dedicated server pilot groups and assignment filters to separate servers from Windows devices.</p>
+<p>Server enrollment is blocked by default. To opt in, allow server devices in your enrollment restrictions profile. For details, see <a href="../device-enrollment/restrictions#blocking-server-devices" data-linktype="relative-path">Blocking server devices</a>.</p>
+<p>On enrolled pilot servers, you can:</p>
+<ul>
+<li>Apply supported device configuration and endpoint security policies, including settings catalog policies, custom configuration profiles, and administrative templates.</li>
+<li>Evaluate supported compliance policies and use device compliance with Microsoft Entra Conditional Access.</li>
+<li>Deploy and monitor Win32 apps.</li>
+<li>Configure supported Windows Update ring settings.</li>
+<li>View device inventory and policy, app, and compliance status.</li>
+<li>Use supported remote device actions, such as sync, restart, BitLocker key rotation, and diagnostic collection.</li>
+</ul>
+<p>Azure and Azure Arc aren't required to manage Windows Server devices in Intune. Azure Arc provides complementary Azure governance, monitoring, automation, and hybrid or multicloud services.</p>
+<p>To learn more about Windows Server management in Intune, see <a href="https://aka.ms/IntuneServerGuide" data-linktype="external">Get started with Windows Server management in Intune</a>.</p>
+<p><strong>Help shape what's next:</strong> Tell us what works, what's missing, and which server-management scenarios matter most to you. Submit the <a href="https://forms.cloud.microsoft/r/ax1xF5ccUC" data-linktype="external">Intune Server Management preview feedback form</a> or visit the <a href="https://techcommunity.microsoft.com/category/windows-server/discussions/windowsserverinsiders" data-linktype="external">Windows Server Insiders community</a>. For preview issues, use these feedback channels instead of contacting Microsoft support.</p>
+<div class="checklist">
+<p>Applies to:</p>
+<ul>
+<li>Windows Server</li>
+</ul>
+</div>
+<h3 id="device-security">Device security</h3>
+<h4 id="cis-benchmark-auditing-for-windows-11-devices-public-preview">CIS benchmark auditing for Windows 11 devices (public preview)<!-- 37473956 --></h4>
+<p>Microsoft Intune now supports auditing Windows 11 devices against the Center for Internet Security (CIS) Microsoft Intune for Windows 11 Benchmark in public preview. You can create and assign an audit profile, review per-setting results, and export findings to identify configuration gaps. This audit-only capability doesn't configure settings or remediate findings and requires Microsoft Intune Advanced Analytics.</p>
+<p>For more information, see <a href="../device-security/security-baselines/cis-audit-baseline" data-linktype="relative-path">Audit Windows devices against CIS benchmarks</a>.</p>
+<div class="checklist">
+<p>Applies to:</p>
+<ul>
+<li>Windows 11</li>
+</ul>
+</div>
+<h4 id="get-more-remediation-guidance-in-windows-autopatch-reports">Get more remediation guidance in Windows Autopatch reports<!-- 38226947 --></h4>
+<p>Windows Autopatch now provides additional reporting data, remediation guidance, and guardrails for configuration issues. Administrators can use the expanded information to understand configurations that need attention and determine an appropriate next step.</p>
+<div class="checklist">
+<p>Applies to:</p>
+<ul>
+<li>Windows</li>
+</ul>
+</div>
+<h2 id="week-of-october-26-2026-service-release-2610">Week of October 26, 2026 (Service release 2610)</h2>
+<h3 id="app-management-2">App management</h3>
+<h4 id="newly-available-protected-apps-for-intune-1">Newly available protected apps for Intune<!-- wnready,39533706,39534171,39531777  --></h4>
+<p>The following protected apps are now available for Microsoft Intune:</p>
+<ul>
+<li>eScription One by DeliverHealth</li>
+<li>Prisma Browser for Intune by Palo Alto Networks, Inc.</li>
+<li>Elevate UC for Intune by Serverdata.net, Inc.</li>
+</ul>
+<p>For more information about protected apps, see <a href="/en-us/intune/app-management/ref-protected-apps" data-linktype="absolute-path">Microsoft Intune protected apps</a>.</p>
+<h4 id="manage-referenced-apps-on-aosp-devices">Manage referenced apps on AOSP devices<!-- 26112993 --></h4>
+<p>Microsoft Intune now supports AOSP referenced app type that lets you identify an app by package name instead of uploading an APK on AOSP devices. You can assign Required or Uninstall intent to OEM, preloaded, or externally deployed apps that already exist on supported AOSP devices. Required makes an existing app unhidden, while Uninstall hides it. You'll also be able to target referenced apps with JSON-based app configuration policies; Configuration designer and Connected Apps won't be supported. This capability will help organizations manage device-resident apps without adding a new app distribution path.</p>
+<div class="checklist">
+<p>Applies to:</p>
+<ul>
+<li>Android</li>
+</ul>
+</div>
+<h3 id="device-configuration-1">Device configuration</h3>
+<h4 id="enforce-routes-capability-in-apple-vpn-profiles">Enforce Routes capability in Apple VPN profiles<!-- 28869584 --></h4>
+<p>Microsoft Intune now supports Apple's Enforce Routes capability in iOS/iPadOS and macOS VPN profiles. Admins define routing behavior with <strong>Include all networks</strong> and <strong>Exclude local networks</strong>, and Intune automatically derives the appropriate Enforce Routes configuration. This helps reduce VPN traffic bypass and de-cloaking risks while keeping routing behavior consistent with Apple's platform semantics.</p>
+<p>For more information, see <a href="../device-configuration/templates/ref-vpn-settings-apple" data-linktype="relative-path">Add VPN settings to Apple devices in Microsoft Intune</a>.</p>
+<div class="checklist">
+<p>Applies to:</p>
+<ul>
+<li>iOS/iPadOS</li>
+<li>macOS</li>
+</ul>
+</div>
+<h4 id="legacy-apple-mdm-software-update-workloads-removed-from-intune">Legacy Apple MDM software update workloads removed from Intune<!-- 37384481 --></h4>
+<p>Microsoft Intune is removing legacy Apple MDM software update workloads after Apple retired the underlying commands and payloads in OS 27. Admins should use Apple declarative device management update policies to continue managing software updates. This keeps Intune UI, Graph, and documentation aligned with supported Apple capabilities and provides a clearer path for future update deployments.</p>
+<p>For more information, see <a href="https://techcommunity.microsoft.com/blog/intunecustomersuccess/support-tip-move-to-declarative-device-management-for-apple-software-updates/4432177" data-linktype="external">Move to declarative device management for Apple software updates</a>.</p>
+<div class="checklist">
+<p>Applies to:</p>
+<ul>
+<li>iOS/iPadOS</li>
+<li>macOS</li>
+</ul>
+</div>
+<h4 id="add-support-for-the-meferi-oemconfig-app-on-android-enterprise">Add support for the MEFERI OEMConfig app on Android Enterprise<!-- 39532779 --></h4>
+<p>Microsoft Intune now supports the MEFERI OEMConfig app (<code>com.meferi.oemconfig</code>) for Android Enterprise devices. Admins can use the existing Intune OEMConfig workflow to deploy settings exposed by MEFERI's OEM-provided schema, expanding supported device management options without custom workarounds. Add the app from Managed Google Play, assign it, and create an OEMConfig profile for the bundle.</p>
+<p>For more information, see <a href="../device-configuration/templates/configure-oemconfig-android" data-linktype="relative-path">Use OEMConfig on Android Enterprise devices in Microsoft Intune</a>.</p>
+<div class="checklist">
+<p>Applies to:</p>
+<ul>
+<li>Android Enterprise</li>
+</ul>
+</div>
+<h3 id="device-enrollment-1">Device enrollment</h3>
+<h4 id="setup-assistant-legacy-deprecation-for-apple-enrollment-profiles">Setup Assistant legacy deprecation for Apple enrollment profiles<!-- 26728857 --></h4>
+<p>Intune has ended support for Setup Assistant (legacy) authentication for iOS/iPadOS and macOS automated device enrollment (ADE) with user affinity to align with modern authentication standards. Existing profiles are automatically updated to Setup Assistant with modern authentication, and the legacy option is no longer available when creating or editing profiles; already-enrolled devices remain enrolled and aren't affected.</p>
+<div class="checklist">
+<p>Applies to:</p>
+<ul>
+<li>iOS/iPadOS</li>
+<li>macOS</li>
+</ul>
+</div>
+<h3 id="device-management-1">Device management</h3>
+<h4 id="administrator-protection-settings-in-account-protection-policies">Administrator protection settings in Account protection policies<!-- 28243654 --></h4>
+<p>Microsoft Intune now includes two Administrator protection settings in endpoint security Account protection policies. On supported Windows 11 versions, admins can configure the Administrator Approval Mode type and choose the elevation prompt behavior for Administrator protection.</p>
+<p>For more information, see <a href="../device-configuration/endpoint-security/account-protection#account-protection-profiles" data-linktype="relative-path">Account protection policy</a>.</p>
+<div class="checklist">
+<p>Applies to:</p>
+<ul>
+<li>Windows 11</li>
+</ul>
+</div>
+<h4 id="push-notification-support-update-for-windows-devices">Push notification support update for Windows devices<!-- 37983952 --></h4>
+<p>We've improved connectivity for scenarios that rely on push notifications including <a href="../device-management/actions/?tabs=windows" data-linktype="relative-path">Device actions</a>, <a href="../app-management/deployment/add-win32" data-linktype="relative-path">Win32 apps</a>, <a href="../device-management/tools/run-powershell-scripts-windows" data-linktype="relative-path">PowerShell scripts</a> and <a href="../device-management/tools/deploy-remediations" data-linktype="relative-path">Remediations</a>. For the best experience, we recommend updating firewall rules to include this new endpoint:</p>
+<ul>
+<li><code>*.trouter.communications.svc.cloud.microsoft</code></li>
+</ul>
+<p>For the current list of required network endpoints, see <a href="../fundamentals/endpoints?tabs=north-america#network-requirements-for-powershell-scripts-and-win32-apps" data-linktype="relative-path">Network requirements for PowerShell scripts and Win32 apps</a> and <a href="../fundamentals/endpoints?tabs=north-america#windows-push-notification-services-wns-dependencies" data-linktype="relative-path">Windows Push Notification Services (WNS) dependencies</a> in the Intune endpoints documentation.</p>
+<div class="checklist">
+<p>Applies to:</p>
+<ul>
+<li>Windows</li>
+</ul>
+</div>
+<h4 id="apple-os-27-ddm-status-data-added-to-device-inventory">Apple OS 27 DDM status data added to device inventory<!-- 38420320 --></h4>
+<p>Microsoft Intune now adds Apple OS 27 declarative device management status data to device inventory. Admins can review new inventory for: device health for hardware components, enhanced logging sessions, content cache status, and Apple MDM and security states such as enrollment type, awaiting configuration, and lockdown mode. Values depend on supported OS, hardware, enrollment, and DDM capabilities.</p>
+<div class="checklist">
+<p>Applies to:</p>
+<ul>
+<li>Apple devices running OS 27</li>
+</ul>
+</div>
+<h3 id="device-security-1">Device security</h3>
+<h4 id="stig-audit-baselines-for-windows-devices-in-commercial-tenants">STIG audit baselines for Windows devices in commercial tenants<!-- 37473958 --></h4>
+<p>Microsoft Intune commercial tenants can now audit Windows devices against Security Technical Implementation Guide (STIG) recommendations. Review per-setting and per-device audit results to identify configuration gaps and prioritize remediation. The baseline evaluates supported automated checks without changing device settings.</p>
+<p>This feature requires Intune Advanced Analytics. Assess rules that require manual verification separately.</p>
+<p>For more information, see <a href="../device-security/security-baselines/stig-audit-baseline" data-linktype="relative-path">Use STIG audit baselines to assess Windows device compliance</a>.</p>
+<div class="checklist">
+<p>Applies to:</p>
+<ul>
+<li>Windows</li>
+</ul>
+</div>
+<h4 id="updated-windows-support-for-administrator-protection-settings">Updated Windows support for Administrator protection settings<!-- 25022617 --></h4>
+<p>Microsoft Intune now supports two Administrator protection settings in the settings catalog on Windows 11 versions 24H2 and 25H2. Admins can configure the Administrator Approval Mode type and choose the elevation prompt behavior used with Administrator protection.</p>
+<p>For more information, see <a href="../device-configuration/settings-catalog/" data-linktype="relative-path">Settings catalog</a>.</p>
+<div class="checklist">
+<p>Applies to:</p>
+<ul>
+<li>Windows 11</li>
+</ul>
+</div>
+<h4 id="agent-runtime-protection-settings-are-generally-available">Agent runtime protection settings are generally available<!-- 38989708 --></h4>
+<p>Microsoft Intune's endpoint security template for Microsoft Defender for Endpoint agent runtime protection settings is now generally available. Administrators can use the template to manage supported runtime protection settings for Windows devices without the preview designation, aligning Intune policy management with the Microsoft Defender for Endpoint general availability release. We have also added a new setting called AI agent runtime inspection to be configured in the template.</p>
+<div class="checklist">
+<p>Applies to:</p>
+<ul>
+<li>Windows</li>
+</ul>
+</div>
+<h3 id="monitor-and-troubleshoot">Monitor and troubleshoot</h3>
+<h4 id="certificate-connector-health-monitoring-in-the-microsoft-intune-admin-center">Certificate connector health monitoring in the Microsoft Intune admin center<!-- 37746972 --></h4>
+<p>The Certificate Connector for Microsoft Intune now surfaces health and status signals in the Microsoft Intune admin center, so you can spot certificate-issuance problems early. Clear indicators call out common failure conditions — such as the connector being unable to reach the certification authority (CA), the connector's service account lacking permission to issue or revoke certificates, or certificate requests being rejected because of a template mismatch with your PKCS profile. Each signal includes guidance to help you investigate and remediate before devices relying on certificate-based authentication hit access, sign-in, or compliance issues.</p>
+<p>For more information, see <a href="../fundamentals/certificates/connector/overview" data-linktype="relative-path">Certificate Connector for Microsoft Intune</a>.</p>
+<div class="checklist">
+<p>Applies to:</p>
+<ul>
+<li>Certificate Connector for Microsoft Intune</li>
+</ul>
+</div>
+<h3 id="scripts">Scripts</h3>
+<h4 id="faster-delivery-of-windows-scripts">Faster delivery of Windows scripts<!-- 37983667 --></h4>
+<p>Microsoft Intune now uses push notifications for admin-initiated and service-side changes to Windows scripts. Managed devices can check in sooner after script changes, reducing delivery and refresh delays compared with waiting for the normal polling interval. This update improves script deployment responsiveness without requiring a new admin workflow.</p>
+<div class="checklist">
+<p>Applies to:</p>
+<ul>
+<li>Windows</li>
+</ul>
+</div>
+</main></body></html>

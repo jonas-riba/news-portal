@@ -1,5 +1,19 @@
 # Implementation plan
 
+## Status
+
+| Milestone | Status |
+| --- | --- |
+| M1 Foundation | ✅ done |
+| M2 Dashboard & navigation | ✅ done — vulnerability widgets show "available from M5" until M5 |
+| M3 News collectors | ✅ done — RSS + Learn "What's new" collectors, all 5 initial sources verified live |
+| M4 Categorisation, summaries, dedup | ✅ done |
+| M5 Vulnerability sources | open |
+| M6 Inventory & matching | open |
+| M7 Scheduler & history | ⚙️ partly done early: daily 06:00 run (news), manual trigger queue, no-overlap lock, interrupted-run recovery, history UI. Open: vulnerability steps, catch-up after missed runs |
+| M8 Deployment & backups | ⚙️ Coolify + standalone guides done; backup/restore scripts open |
+| M9 Hardening | open |
+
 Each milestone ends with: automated tests green, Docker image builds, migrations upgrade/downgrade cleanly, application starts, documentation updated, and a written summary of completed and remaining work. Nothing is presented as done that is not.
 
 | # | Milestone | Scope | Done when |

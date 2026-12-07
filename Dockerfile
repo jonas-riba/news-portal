@@ -32,6 +32,7 @@ WORKDIR /app/backend
 COPY backend/app ./app
 COPY backend/alembic ./alembic
 COPY backend/alembic.ini ./alembic.ini
+COPY config /app/config
 COPY --from=frontend /src/dist /app/frontend_dist
 COPY --chmod=0755 scripts/start-web.sh /usr/local/bin/start-web
 

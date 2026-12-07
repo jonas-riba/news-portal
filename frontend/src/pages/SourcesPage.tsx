@@ -1,0 +1,228 @@
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { Pencil, Plus, Trash2 } from 'lucide-react'
+import { type FormEvent, useState } from 'react'
+import { CATEGORY_LABELS, PageHeader, RunNowButton, Select, Switch } from '@/components/common'
+import { Button } from '@/components/ui/button'
+import { Alert, Badge, Card } from '@/components/ui/card'
+import { Input, Label } from '@/components/ui/form'
+import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/overlay'
+import { ApiError, api, type Source } from '@/lib/api'
+import { formatDateTime, relativeTime } from '@/lib/utils'
+
+const KIND_LABEL: Record<Source['kind'], string> = { rss: 'RSS / Atom', learn_whatsnew: "Learn “What's new” page" }
+
+interface FormState {
+  key: string
+  name: string
+  kind: Source['kind']
+  url: string
+  categories: string[]
+  maxAge: string
+  skipPrefixes: string
+}
+
+const EMPTY: FormState = { key: '', name: '', kind: 'rss', url: '', categories: [], maxAge: '365', skipPrefixes: '' }
+
+function toForm(s: Source): FormState {
+  return {
+    key: s.key,
+    name: s.name,
+    kind: s.kind,
+    url: s.url,
+    categories: s.default_categories,
+    maxAge: s.fetch_config.max_age_days ? String(s.fetch_config.max_age_days) : '',
+    skipPrefixes: ((s.fetch_config.skip_tag_prefixes as string[] | undefined) ?? []).join(', '),
+  }
+}
+
+function SourceDialog({ source, open, onOpenChange }: { source: Source | null; open: boolean; onOpenChange: (o: boolean) => void }) {
+  const qc = useQueryClient()
+  const [form, setForm] = useState<FormState>(source ? toForm(source) : EMPTY)
+  const [error, setError] = useState<string | null>(null)
+  const save = useMutation({
+    mutationFn: () => {
+      const fetch_config: Record<string, unknown> = { ...(source?.fetch_config ?? {}) }
+      if (form.maxAge) fetch_config.max_age_days = Number(form.maxAge)
+      else delete fetch_config.max_age_days
+      const prefixes = form.skipPrefixes.split(',').map((p) => p.trim()).filter(Boolean)
+      if (prefixes.length) fetch_config.skip_tag_prefixes = prefixes
+      else delete fetch_config.skip_tag_prefixes
+      const body = { name: form.name, url: form.url, default_categories: form.categories, fetch_config }
+      return source
+        ? api<Source>(`/api/sources/${source.id}`, { method: 'PATCH', json: body })
+        : api<Source>('/api/sources', { json: { ...body, key: form.key, kind: form.kind } })
+    },
+    onSuccess: () => {
+      void qc.invalidateQueries({ queryKey: ['sources'] })
+      onOpenChange(false)
+    },
+    onError: (e) => setError(e instanceof ApiError ? e.message : 'Could not save the source.'),
+  })
+  const f = (k: keyof FormState) => (e: { target: { value: string } }) => setForm({ ...form, [k]: e.target.value })
+
+  function onSubmit(e: FormEvent) {
+    e.preventDefault()
+    setError(null)
+    save.mutate()
+  }
+
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent className="max-w-lg">
+        <div className="grid gap-1">
+          <DialogTitle>{source ? `Edit ${source.name}` : 'Add source'}</DialogTitle>
+          <DialogDescription>Changes apply from the next collection run.</DialogDescription>
+        </div>
+        <form onSubmit={onSubmit} className="grid gap-4">
+          {error && <Alert>{error}</Alert>}
+          {!source && (
+            <div className="grid grid-cols-2 gap-3">
+              <div className="grid gap-2">
+                <Label htmlFor="src-key">Key</Label>
+                <Input id="src-key" placeholder="windows-health" value={form.key} onChange={f('key')} required />
+              </div>
+              <div className="grid gap-2">
+                <Label htmlFor="src-kind">Type</Label>
+                <Select id="src-kind" value={form.kind} onChange={f('kind')}>
+                  <option value="rss">{KIND_LABEL.rss}</option>
+                  <option value="learn_whatsnew">{KIND_LABEL.learn_whatsnew}</option>
+                </Select>
+              </div>
+            </div>
+          )}
+          <div className="grid gap-2">
+            <Label htmlFor="src-name">Name</Label>
+            <Input id="src-name" value={form.name} onChange={f('name')} required />
+          </div>
+          <div className="grid gap-2">
+            <Label htmlFor="src-url">URL (https)</Label>
+            <Input id="src-url" type="url" value={form.url} onChange={f('url')} required />
+          </div>
+          <fieldset className="grid gap-2">
+            <legend className="mb-2 text-sm font-medium">Default categories (applied to every item)</legend>
+            <div className="flex flex-wrap gap-1.5">
+              {Object.entries(CATEGORY_LABELS)
+                .filter(([k]) => k !== 'uncategorised')
+                .map(([k, label]) => {
+                  const on = form.categories.includes(k)
+                  return (
+                    <button
+                      key={k}
+                      type="button"
+                      aria-pressed={on}
+                      onClick={() => setForm({ ...form, categories: on ? form.categories.filter((c) => c !== k) : [...form.categories, k] })}
+                      className={`rounded-full border px-2.5 py-0.5 text-xs ${on ? 'border-primary bg-primary/12 text-primary' : 'hover:bg-accent'}`}
+                    >
+                      {label}
+                    </button>
+                  )
+                })}
+            </div>
+          </fieldset>
+          <div className="grid grid-cols-2 gap-3">
+            <div className="grid gap-2">
+              <Label htmlFor="src-age">Ignore items older than (days)</Label>
+              <Input id="src-age" type="number" min={1} value={form.maxAge} onChange={f('maxAge')} />
+            </div>
+            <div className="grid gap-2">
+              <Label htmlFor="src-skip">Skip product tags starting with</Label>
+              <Input id="src-skip" placeholder="Dynamics 365, Power Apps" value={form.skipPrefixes} onChange={f('skipPrefixes')} />
+            </div>
+          </div>
+          <Button type="submit" disabled={save.isPending}>
+            {save.isPending ? 'Saving…' : 'Save'}
+          </Button>
+        </form>
+      </DialogContent>
+    </Dialog>
+  )
+}
+
+export function SourcesPage() {
+  const qc = useQueryClient()
+  const sources = useQuery({ queryKey: ['sources'], queryFn: () => api<Source[]>('/api/sources') })
+  const [editing, setEditing] = useState<Source | null | 'new'>(null)
+  const patch = useMutation({
+    mutationFn: ({ id, body }: { id: number; body: Partial<Source> }) => api<Source>(`/api/sources/${id}`, { method: 'PATCH', json: body }),
+    onSuccess: () => void qc.invalidateQueries({ queryKey: ['sources'] }),
+  })
+  const remove = useMutation({
+    mutationFn: (id: number) => api(`/api/sources/${id}`, { method: 'DELETE' }),
+    onSuccess: () => {
+      void qc.invalidateQueries({ queryKey: ['sources'] })
+      void qc.invalidateQueries({ queryKey: ['news'] })
+    },
+  })
+
+  return (
+    <>
+      <PageHeader
+        title="Sources"
+        description="The registry of feeds and pages the worker collects from."
+        actions={
+          <>
+            <Button variant="outline" size="sm" onClick={() => setEditing('new')}>
+              <Plus /> Add source
+            </Button>
+            <RunNowButton />
+          </>
+        }
+      />
+      {sources.isError && <Alert>Could not load sources: {(sources.error as Error).message}</Alert>}
+      <div className="grid gap-3">
+        {sources.data?.map((s) => (
+          <Card key={s.id} className="grid gap-2 p-4">
+            <div className="flex flex-wrap items-start gap-3">
+              <div className="min-w-0 flex-1">
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="font-medium">{s.name}</span>
+                  <Badge variant="outline">{KIND_LABEL[s.kind]}</Badge>
+                  {!s.enabled && <Badge variant="outline">disabled</Badge>}
+                  {s.last_error ? <Badge variant="destructive">error</Badge> : s.last_success_at ? <Badge variant="success">ok</Badge> : <Badge variant="outline">not collected yet</Badge>}
+                </div>
+                <a href={s.url} target="_blank" rel="noreferrer noopener" className="block truncate text-xs text-muted-foreground hover:underline">
+                  {s.url}
+                </a>
+              </div>
+              <div className="flex items-center gap-2">
+                <Switch label={`Enable ${s.name}`} checked={s.enabled} onChange={(v) => patch.mutate({ id: s.id, body: { enabled: v } })} />
+                <Button variant="ghost" size="icon" aria-label={`Edit ${s.name}`} onClick={() => setEditing(s)}>
+                  <Pencil />
+                </Button>
+                <Button
+                  variant="ghost"
+                  size="icon"
+                  aria-label={`Delete ${s.name}`}
+                  onClick={() => {
+                    if (window.confirm(`Delete “${s.name}” and its ${s.article_count} articles? This cannot be undone.`)) remove.mutate(s.id)
+                  }}
+                >
+                  <Trash2 />
+                </Button>
+              </div>
+            </div>
+            <div className="flex flex-wrap gap-x-5 gap-y-1 text-xs text-muted-foreground">
+              <span>{s.article_count} articles</span>
+              <span>Last success: {s.last_success_at ? `${relativeTime(s.last_success_at)}` : '—'}</span>
+              {s.last_item_count != null && <span>Last fetch: {s.last_item_count} items</span>}
+              <span>Categories: {s.default_categories.map((c) => CATEGORY_LABELS[c] ?? c).join(', ') || 'from content'}</span>
+            </div>
+            {s.last_error && (
+              <Alert>
+                {s.last_error} <span className="text-xs opacity-80">({formatDateTime(s.last_error_at)})</span>
+              </Alert>
+            )}
+          </Card>
+        ))}
+      </div>
+      {editing && (
+        <SourceDialog
+          key={editing === 'new' ? 'new' : editing.id}
+          source={editing === 'new' ? null : editing}
+          open
+          onOpenChange={(o) => !o && setEditing(null)}
+        />
+      )}
+    </>
+  )
+}

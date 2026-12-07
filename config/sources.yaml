@@ -1,0 +1,50 @@
+# Initial news source registry. Applied once per key: sources are inserted on start-up if their key
+# has never been seeded before. After that, edit them in the UI (Sources page) — deleting a seeded
+# source in the UI is permanent; it is not re-created on the next deployment.
+#
+# kind: rss            — RSS/Atom feed
+#       learn_whatsnew — Microsoft Learn "What's new" page (weekly headings + feature headings)
+# fetch_config:
+#   max_age_days       — ignore items published earlier than this (limits the first import)
+#   skip_tag_prefixes  — skip items whose product tags ALL start with one of these (out of scope)
+#
+# All URLs verified on 2026-12-07.
+
+sources:
+  - key: intune-blog
+    name: Microsoft Intune Blog
+    kind: rss
+    url: https://techcommunity.microsoft.com/t5/s/gxcuf89792/rss/board?board.id=microsoftintuneblog
+    default_categories: [intune]
+    fetch_config: {max_age_days: 365}
+
+  - key: teams-blog
+    name: Microsoft Teams Blog
+    kind: rss
+    url: https://techcommunity.microsoft.com/t5/s/gxcuf89792/rss/board?board.id=MicrosoftTeamsBlog
+    default_categories: [teams]
+    fetch_config: {max_age_days: 365}
+
+  - key: security-blog
+    name: Microsoft Security Blog
+    kind: rss
+    url: https://www.microsoft.com/en-us/security/blog/feed/
+    default_categories: [defender]
+    fetch_config: {max_age_days: 365}
+
+  - key: m365-roadmap
+    name: Microsoft 365 Roadmap
+    kind: rss
+    # Redirects to https://www.microsoft.com/releasecommunications/api/v2/m365/rss (followed automatically).
+    url: https://www.microsoft.com/en-us/microsoft-365/RoadmapFeatureRSS
+    default_categories: []
+    fetch_config:
+      max_age_days: 120
+      skip_tag_prefixes: ["Dynamics 365", "Power Apps", "Power Automate", "Power Pages", "Power BI", "Microsoft Dataverse", "Microsoft Power Platform", "Microsoft Contact Center Intelligence"]
+
+  - key: intune-whats-new
+    name: Intune — What's new (Microsoft Learn)
+    kind: learn_whatsnew
+    url: https://learn.microsoft.com/en-us/intune/whats-new
+    default_categories: [intune]
+    fetch_config: {max_age_days: 365}

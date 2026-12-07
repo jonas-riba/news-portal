@@ -43,6 +43,9 @@ class Settings(BaseSettings):
 
     # Worker
     scheduler_timezone: str = "Europe/Zurich"
+    collection_hour: int = Field(default=6, ge=0, le=23)
+    collection_minute: int = Field(default=0, ge=0, le=59)
+    queue_poll_seconds: int = Field(default=20, ge=5, le=300)
     worker_heartbeat_seconds: int = 30
     worker_heartbeat_file: Path = Path("/tmp/worker-heartbeat")  # noqa: S108 — container-local liveness file
 

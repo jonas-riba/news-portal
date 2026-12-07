@@ -67,7 +67,7 @@ class Worker:
             return
         self.leader_conn = conn
         self.scheduler = BackgroundScheduler(timezone=self.settings.scheduler_timezone)
-        register_jobs(self.scheduler, self.settings.scheduler_timezone)
+        register_jobs(self.scheduler, self.settings)
         self.scheduler.start()
         jobs = [{"id": j.id, "next_run": str(j.next_run_time)} for j in self.scheduler.get_jobs()]
         log.info("became scheduler leader", extra={"worker_id": self.worker_id, "jobs": jobs})
