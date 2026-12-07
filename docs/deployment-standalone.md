@@ -22,27 +22,17 @@ docker compose version             # must print v2.x
 The distribution's `docker.io` package is not enough: the Dockerfile uses BuildKit features
 (`COPY --chmod`) that need the `buildx` plugin shipped with Docker's own packages.
 
-## 3. Get the code (private repository → read-only deploy key)
+## 3. Get the code
+
+The repository is public, so no credentials are needed:
 
 ```bash
-ssh-keygen -t ed25519 -f ~/.ssh/news-portal -N "" -C "news-portal deploy key"
-cat ~/.ssh/news-portal.pub
-```
-
-Add the printed public key on GitHub: repository **news-portal → Settings → Deploy keys → Add deploy
-key**, read access only. Then:
-
-```bash
-cat >> ~/.ssh/config <<'EOF'
-Host github-news-portal
-  HostName github.com
-  User git
-  IdentityFile ~/.ssh/news-portal
-  IdentitiesOnly yes
-EOF
-git clone git@github-news-portal:jonas-riba/news-portal.git ~/news-portal
+git clone https://github.com/jonas-riba/news-portal.git ~/news-portal
 cd ~/news-portal
 ```
+
+(If the repository is made private again, add a read-only **deploy key** on GitHub —
+Settings → Deploy keys — and clone via SSH with that key.)
 
 ## 4. Configure
 
