@@ -8,9 +8,9 @@
 | M2 Dashboard & navigation | ✅ done — vulnerability widgets show "available from M5" until M5 |
 | M3 News collectors | ✅ done — RSS + Learn "What's new" collectors, all 5 initial sources verified live |
 | M4 Categorisation, summaries, dedup | ✅ done |
-| M5 Vulnerability sources | open |
-| M6 Inventory & matching | open |
-| M7 Scheduler & history | ⚙️ partly done early: daily 06:00 run (news), manual trigger queue, no-overlap lock, interrupted-run recovery, history UI. Open: vulnerability steps, catch-up after missed runs |
+| M5 Vulnerability sources | ✅ done — MSRC CVRF, NVD API 2.0 (per CPE, incremental), CISA KEV, merge per CVE, change history |
+| M6 Inventory & matching | ✅ done — editable inventory (15 seeded products), confirmed / potential / unconfirmed with reasons, Security page |
+| M7 Scheduler & history | ✅ done — daily 06:00 Europe/Zurich run (news + vulnerabilities + matching), manual queue, no-overlap lock, interrupted-run recovery, one catch-up run after a missed schedule, history UI |
 | M8 Deployment & backups | ⚙️ Coolify + standalone guides done; backup/restore scripts open |
 | M9 Hardening | open |
 

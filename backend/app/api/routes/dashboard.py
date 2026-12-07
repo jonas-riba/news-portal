@@ -6,10 +6,10 @@ from datetime import datetime, time, timedelta
 from zoneinfo import ZoneInfo
 
 from fastapi import APIRouter
-from sqlalchemy import and_, func, or_, select
+from sqlalchemy import and_, exists, func, or_, select
 
 from app.api.deps import CurrentUser, DbDep, SettingsDep
-from app.models import Article, ArticleUserState, CollectionRun, Source
+from app.models import Article, ArticleUserState, CollectionRun, Source, Vulnerability, VulnerabilityMatch
 from app.models.base import utcnow
 from app.services.status import worker_status
 
@@ -24,6 +24,56 @@ def next_scheduled_run(now: datetime, hour: int, minute: int, tz: str) -> dateti
 
 
 router = APIRouter(prefix="/api/dashboard", tags=["dashboard"])
+
+
+def vulnerability_summary(db, today_start: datetime, now: datetime) -> dict[str, object]:
+    """Counts only vulnerabilities matched to the inventory (confirmed or potential)."""
+
+    def matched(*confidences: str):
+        return exists().where(
+            VulnerabilityMatch.vulnerability_id == Vulnerability.id, VulnerabilityMatch.confidence.in_(confidences)
+        )
+
+    def count(*conds) -> int:
+        return db.scalar(select(func.count()).select_from(Vulnerability).where(*conds)) or 0
+
+    relevant = matched("confirmed", "potential")
+    when = func.coalesce(Vulnerability.published_at, Vulnerability.first_seen_at)
+    exploited_recent = and_(
+        Vulnerability.exploited.is_(True),
+        or_(when >= now - timedelta(days=365), Vulnerability.kev_date_added >= (now - timedelta(days=365)).date()),
+    )
+    latest = db.execute(
+        select(
+            Vulnerability.cve_id,
+            Vulnerability.title,
+            Vulnerability.severity,
+            Vulnerability.cvss_score,
+            Vulnerability.is_kev,
+            Vulnerability.kev_due_date,
+        )
+        .where(relevant, exploited_recent)
+        .order_by(func.coalesce(Vulnerability.kev_date_added, func.date(when)).desc())
+        .limit(5)
+    ).all()
+    return {
+        "new_today": count(relevant, Vulnerability.first_seen_at >= today_start),
+        "new_7d": count(relevant, Vulnerability.first_seen_at >= now - timedelta(days=7)),
+        "critical_30d": count(relevant, Vulnerability.severity == "critical", when >= now - timedelta(days=30)),
+        "exploited": count(relevant, exploited_recent),
+        "exploited_unconfirmed": count(matched("unconfirmed"), ~relevant, exploited_recent),
+        "latest_exploited": [
+            {
+                "cve_id": r.cve_id,
+                "title": r.title,
+                "severity": r.severity,
+                "cvss_score": r.cvss_score,
+                "is_kev": r.is_kev,
+                "kev_due_date": r.kev_due_date,
+            }
+            for r in latest
+        ],
+    }
 
 
 @router.get("")
@@ -93,8 +143,7 @@ def dashboard(user: CurrentUser, db: DbDep, settings: SettingsDep) -> dict[str, 
 
     return {
         "news": {"new_today": new_today, "unread": unread, "important_unread": important_unread},
-        # Vulnerability intelligence arrives in milestone M5 — reported as not available, never as 0.
-        "vulnerabilities": None,
+        "vulnerabilities": vulnerability_summary(db, today_start, now),
         "latest_important": [
             {
                 "id": a.id,

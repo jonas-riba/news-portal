@@ -2,6 +2,7 @@ import { useQuery } from '@tanstack/react-query'
 import { AlertTriangle, Bell, CalendarClock, CheckCircle2, Cpu, Newspaper, ShieldAlert, Siren, Skull } from 'lucide-react'
 import { Link } from 'react-router'
 import { CategoryBadges, ImportanceBadge, PageHeader, RunNowButton, RunStatusBadge, StatCard } from '@/components/common'
+import { SeverityBadge } from '@/components/vuln'
 import { Alert, Badge, Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { api, type Dashboard } from '@/lib/api'
 import { formatDateTime, relativeTime } from '@/lib/utils'
@@ -10,7 +11,7 @@ export function DashboardPage() {
   const q = useQuery({ queryKey: ['dashboard'], queryFn: () => api<Dashboard>('/api/dashboard'), refetchInterval: 30_000 })
   const d = q.data
   const c = d?.collection
-  const notYet = <span title="Vulnerability intelligence arrives in milestone M5">—</span>
+  const vu = d?.vulnerabilities
 
   return (
     <>
@@ -42,10 +43,59 @@ export function DashboardPage() {
       </section>
 
       <section className="grid gap-4 sm:grid-cols-3" aria-label="Vulnerabilities">
-        <StatCard label="New vulnerabilities" value={notYet} tone="muted" icon={<ShieldAlert className="size-4" />} hint="Available from milestone M5" />
-        <StatCard label="Critical vulnerabilities" value={notYet} tone="muted" icon={<Siren className="size-4" />} hint="Available from milestone M5" />
-        <StatCard label="Known exploited (CISA KEV)" value={notYet} tone="muted" icon={<Skull className="size-4" />} hint="Available from milestone M5" />
+        <StatCard
+          label="New vulnerabilities today"
+          value={vu?.new_today ?? '…'}
+          icon={<ShieldAlert className="size-4" />}
+          hint={vu ? <Link className="text-primary hover:underline" to="/security?sort=newest">{vu.new_7d} in the last 7 days</Link> : undefined}
+        />
+        <StatCard
+          label="Critical (last 30 days)"
+          value={vu?.critical_30d ?? '…'}
+          tone={vu && vu.critical_30d > 0 ? 'destructive' : 'default'}
+          icon={<Siren className="size-4" />}
+          hint={vu ? <Link className="text-primary hover:underline" to="/security?severity=critical">Review</Link> : undefined}
+        />
+        <StatCard
+          label="Known exploited (12 months)"
+          value={vu?.exploited ?? '…'}
+          tone={vu && vu.exploited > 0 ? 'destructive' : 'default'}
+          icon={<Skull className="size-4" />}
+          hint={
+            vu ? (
+              <Link className="text-primary hover:underline" to="/security?exploited=true">
+                {vu.exploited_unconfirmed > 0 ? `+${vu.exploited_unconfirmed} unconfirmed · review` : 'Review'}
+              </Link>
+            ) : undefined
+          }
+        />
       </section>
+      <p className="-mt-3 text-xs text-muted-foreground">
+        Vulnerability counts include only CVEs matched to your monitored products as confirmed or potential.
+      </p>
+
+      {vu && vu.latest_exploited.length > 0 && (
+        <Card>
+          <CardHeader>
+            <CardTitle>Exploited vulnerabilities affecting your products</CardTitle>
+          </CardHeader>
+          <CardContent>
+            <ul className="divide-y">
+              {vu.latest_exploited.map((v) => (
+                <li key={v.cve_id} className="flex flex-wrap items-center gap-2 py-2 first:pt-0 last:pb-0">
+                  <Link to={`/security?q=${v.cve_id}&confidence=confirmed&confidence=potential&confidence=unconfirmed`} className="font-mono text-sm font-semibold hover:underline">
+                    {v.cve_id}
+                  </Link>
+                  <SeverityBadge severity={v.severity} score={v.cvss_score} />
+                  {v.is_kev && <Badge variant="destructive">KEV</Badge>}
+                  <span className="min-w-0 flex-1 text-sm">{v.title}</span>
+                  {v.kev_due_date && <span className="text-xs text-muted-foreground">CISA due {v.kev_due_date}</span>}
+                </li>
+              ))}
+            </ul>
+          </CardContent>
+        </Card>
+      )}
 
       <div className="grid gap-4 lg:grid-cols-3">
         <Card className="lg:col-span-2">

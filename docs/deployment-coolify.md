@@ -37,6 +37,9 @@ compose file; required ones (`${VAR:?}`) block the deployment until they have a 
 | `POSTGRES_DB`, `POSTGRES_USER` | no | defaults `intel` / `intel` — do not change after the first deployment |
 | `COOKIE_SECURE` | no | default `true`; keep it, the site is served over HTTPS |
 | `LOG_LEVEL`, `WEB_CONCURRENCY`, `SCHEDULER_TIMEZONE` | no | `INFO`, `2`, `Europe/Zurich` |
+| `COLLECTION_HOUR`, `COLLECTION_MINUTE` | no | daily collection time, default `6` / `0` |
+| `NVD_API_KEY` | no | free key from nvd.nist.gov — raises the NVD rate limit from 5 to 50 requests / 30 s (secret) |
+| `MSRC_MONTHS` | no | months of MSRC update documents kept current, default `3` |
 
 For each secret, untick **Available during build** — the image build does not need them, and
 build arguments can end up in image metadata.

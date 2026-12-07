@@ -11,12 +11,14 @@ from starlette.middleware.base import BaseHTTPMiddleware, RequestResponseEndpoin
 from starlette.responses import Response
 
 from app import __version__
-from app.api.routes import auth, collection, dashboard, news, sources, system
+from app.api.routes import auth, collection, dashboard, news, products, sources, system, vulnerabilities
 from app.config import Settings, get_settings
 from app.logging_setup import configure_logging
 
+# style-src allows inline styles: the dialog library (Radix) injects a small <style> element to lock page
+# scrolling. Scripts remain restricted to the site's own files.
 CSP = (
-    "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; "
+    "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; "
     "font-src 'self'; connect-src 'self'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'"
 )
 
@@ -79,5 +81,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(news.router)
     app.include_router(sources.router)
     app.include_router(collection.router)
+    app.include_router(vulnerabilities.router)
+    app.include_router(products.router)
     _mount_spa(app, settings.static_dir)
     return app

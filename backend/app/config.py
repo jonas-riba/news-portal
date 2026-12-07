@@ -47,7 +47,20 @@ class Settings(BaseSettings):
     collection_minute: int = Field(default=0, ge=0, le=59)
     queue_poll_seconds: int = Field(default=20, ge=5, le=300)
     worker_heartbeat_seconds: int = 30
+
+    # Vulnerability intelligence
+    nvd_api_key: SecretStr | None = None
+    msrc_months: int = Field(default=3, ge=1, le=24)
+    nvd_initial_days: int = Field(default=120, ge=1, le=120)
+    nvd_max_age_days: int = Field(default=365, ge=30, le=3650)
+    msrc_skip_product_prefixes: list[str] = ["azl", "Azure Linux", "CBL Mariner", "CBL-Mariner"]
     worker_heartbeat_file: Path = Path("/tmp/worker-heartbeat")  # noqa: S108 — container-local liveness file
+
+    @field_validator("nvd_api_key", "admin_initial_password", mode="before")
+    @classmethod
+    def _empty_is_none(cls, v: object) -> object:
+        # Compose passes unset optional variables as "" — that means "not configured".
+        return None if isinstance(v, str) and not v.strip() else v
 
     @field_validator("log_level")
     @classmethod

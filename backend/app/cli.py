@@ -82,9 +82,11 @@ def ensure_admin() -> None:
 
 def seed() -> None:
     from app.news.sources import seed_sources
+    from app.vulns.products import seed_products
 
     with session_scope() as db:
         seed_sources(db)
+        seed_products(db)
 
 
 def collect_now() -> None:

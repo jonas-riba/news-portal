@@ -72,6 +72,12 @@ TABLES = [
     "article_user_state",
     "collection_runs",
     "collection_run_steps",
+    "vulnerabilities",
+    "vulnerability_affected",
+    "vulnerability_history",
+    "vulnerability_matches",
+    "products",
+    "collector_state",
 ]
 
 

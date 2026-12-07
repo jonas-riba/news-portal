@@ -31,8 +31,8 @@ import { ChangePasswordDialog } from './ChangePasswordDialog'
 export const NAV = [
   { to: '/', label: 'Dashboard', icon: LayoutDashboard, end: true },
   { to: '/news', label: 'Microsoft News', icon: Newspaper },
-  { to: '/security', label: 'Security & Vulnerabilities', icon: ShieldAlert, planned: 'M5' },
-  { to: '/products', label: 'Monitored Products', icon: Boxes, planned: 'M6' },
+  { to: '/security', label: 'Security & Vulnerabilities', icon: ShieldAlert },
+  { to: '/products', label: 'Monitored Products', icon: Boxes },
   { to: '/sources', label: 'Sources', icon: Rss },
   { to: '/collection', label: 'Collection History', icon: History },
   { to: '/settings', label: 'Settings', icon: Settings },
@@ -56,7 +56,6 @@ function NavItems({ onNavigate }: { onNavigate?: () => void }) {
         >
           <item.icon className="size-4 shrink-0" />
           <span className="flex-1">{item.label}</span>
-          {'planned' in item && <span className="rounded bg-muted px-1.5 text-[10px] font-medium text-muted-foreground">{item.planned}</span>}
         </NavLink>
       ))}
     </nav>

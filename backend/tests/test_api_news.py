@@ -174,7 +174,7 @@ def test_dashboard(client, db):
     d = client.get("/api/dashboard").json()
     assert d["news"]["new_today"] == 2  # the 10-day-old article was collected today but is not new news
     assert d["news"]["unread"] == 3 and d["news"]["important_unread"] == 2
-    assert d["vulnerabilities"] is None  # not available before M5 — never reported as 0
+    assert d["vulnerabilities"]["new_today"] == 0 and d["vulnerabilities"]["latest_exploited"] == []
     assert d["collection"]["last_success"]["status"] == "succeeded"
     assert d["collection"]["schedule"] == "daily 06:00 Europe/Zurich"
     assert [a["importance"] for a in d["latest_important"]] == ["high", "critical"]

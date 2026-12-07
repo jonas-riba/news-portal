@@ -155,7 +155,14 @@ export interface CollectionRun {
 
 export interface Dashboard {
   news: { new_today: number; unread: number; important_unread: number }
-  vulnerabilities: null | Record<string, number>
+  vulnerabilities: {
+    new_today: number
+    new_7d: number
+    critical_30d: number
+    exploited: number
+    exploited_unconfirmed: number
+    latest_exploited: { cve_id: string; title: string; severity: Severity; cvss_score: number | null; is_kev: boolean; kev_due_date: string | null }[]
+  }
   latest_important: {
     id: number
     title: string
@@ -173,4 +180,89 @@ export interface Dashboard {
     schedule: string
     worker: SystemStatus['worker']
   }
+}
+
+// ---- vulnerabilities & products -----------------------------------------------------------------
+export type Severity = 'critical' | 'high' | 'medium' | 'low' | 'none' | 'unknown'
+export type Confidence = 'confirmed' | 'potential' | 'unconfirmed'
+
+export interface VulnMatch {
+  product_id: number
+  product_name: string
+  confidence: Confidence
+  matched_versions: string[]
+  reasons?: string[] | null
+}
+
+export interface Patch {
+  kb: string | null
+  url: string | null
+  fixed_build: string | null
+  type: string
+}
+
+export interface Vulnerability {
+  cve_id: string
+  title: string
+  severity: Severity
+  cvss_score: number | null
+  cvss_version: string | null
+  msrc_severity: string | null
+  impact: string | null
+  published_at: string | null
+  first_seen_at: string
+  exploited: boolean
+  publicly_disclosed: boolean
+  is_kev: boolean
+  kev_date_added: string | null
+  kev_due_date: string | null
+  kev_ransomware: string | null
+  has_patch: boolean
+  patches: Patch[]
+  sources: string[]
+  matches: VulnMatch[]
+  best_confidence: Confidence | null
+  links: Record<string, string>
+}
+
+export interface VulnPage {
+  items: Vulnerability[]
+  total: number
+  page: number
+  page_size: number
+}
+
+export interface VulnDetail extends Vulnerability {
+  description: string
+  cvss_vector: string | null
+  cwes: string[]
+  kev_required_action: string | null
+  mitigations: string
+  references: { url: string; source?: string; tags?: string[] }[]
+  last_modified_at: string | null
+  affected: {
+    source: string
+    cpe: string | null
+    product: string | null
+    versions: Record<string, string>
+    fixed_build: string | null
+    kb_articles: string[]
+  }[]
+  history: { changed_at: string; source: string; changes: Record<string, unknown> }[]
+}
+
+export interface Product {
+  id: number
+  name: string
+  vendor: string
+  aliases: string[]
+  cpe_patterns: string[]
+  msrc_product_patterns: string[]
+  deployed_versions: string[]
+  is_cloud_service: boolean
+  enabled: boolean
+  notes: string
+  seeded: boolean
+  updated_at: string
+  match_counts: Partial<Record<Confidence, number>>
 }

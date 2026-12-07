@@ -1,0 +1,107 @@
+# Initial monitored product inventory. Applied once per product name: inserted on start-up if that
+# name was never seeded before. Afterwards edit everything in the UI (Monitored Products page) —
+# deleting a seeded product there is permanent.
+#
+# cpe_patterns           "cpe:2.3:<part>:<vendor>:<product>" — verified against the NVD CPE dictionary
+#                        on 2026-12-07. NVD matches the product component exactly, so each Windows
+#                        release is listed separately. A trailing * is allowed for matching only.
+# msrc_product_patterns  glob patterns (case-insensitive) for MSRC product names, verified against the
+#                        2026-Nov CVRF document. Needed for cloud services, which have no CPE.
+# deployed_versions      builds/versions you run (e.g. "10.0.26100.4652", "131.0.6778.86"). Empty =
+#                        unknown → matches are "potential" until versions are entered.
+# is_cloud_service       Microsoft-operated service: an MSRC listing is a confirmed match.
+
+products:
+  - name: Microsoft Intune
+    vendor: Microsoft
+    is_cloud_service: true
+    aliases: [Intune, Microsoft Endpoint Manager, Intune Company Portal, Intune Management Extension]
+    cpe_patterns: ["cpe:2.3:a:microsoft:intune_company_portal", "cpe:2.3:a:microsoft:intune_management_extension"]
+    msrc_product_patterns: ["*Intune*"]
+
+  - name: Microsoft Teams
+    vendor: Microsoft
+    aliases: [Microsoft Teams]
+    cpe_patterns: ["cpe:2.3:a:microsoft:teams"]
+    msrc_product_patterns: ["Microsoft Teams*"]
+
+  - name: Microsoft Teams Phone
+    vendor: Microsoft
+    is_cloud_service: true
+    aliases: [Teams Phone, Teams Rooms, Microsoft Teams Rooms, Teams Phone System]
+    msrc_product_patterns: ["*Teams Phone*", "*Teams Room*"]
+
+  - name: Microsoft SharePoint Online
+    vendor: Microsoft
+    is_cloud_service: true
+    aliases: [SharePoint Online]
+    msrc_product_patterns: ["Microsoft SharePoint Online*"]
+
+  - name: Microsoft SharePoint Server
+    vendor: Microsoft
+    aliases: [SharePoint Server, SharePoint Subscription Edition]
+    cpe_patterns: ["cpe:2.3:a:microsoft:sharepoint_server", "cpe:2.3:a:microsoft:sharepoint_enterprise_server"]
+    msrc_product_patterns: ["Microsoft SharePoint Server*", "Microsoft SharePoint Enterprise Server*", "Microsoft SharePoint Foundation*"]
+
+  - name: Microsoft OneDrive
+    vendor: Microsoft
+    aliases: [OneDrive]
+    cpe_patterns: ["cpe:2.3:a:microsoft:onedrive"]
+    msrc_product_patterns: ["*OneDrive*"]
+
+  - name: Microsoft 365 Apps
+    vendor: Microsoft
+    aliases: [Microsoft 365 Apps, Microsoft 365 Apps for Enterprise, Office 365 ProPlus]
+    cpe_patterns: ["cpe:2.3:a:microsoft:365_apps"]
+    msrc_product_patterns: ["Microsoft 365 Apps*"]
+
+  - name: Microsoft Office
+    vendor: Microsoft
+    aliases: [Microsoft Office, Office LTSC]
+    cpe_patterns: ["cpe:2.3:a:microsoft:office"]
+    msrc_product_patterns: ["Microsoft Office LTSC*", "Microsoft Office 20*", "Microsoft Office 365 for Mac", "Microsoft Office for *"]
+
+  - name: Windows 10
+    vendor: Microsoft
+    aliases: [Windows 10]
+    cpe_patterns: ["cpe:2.3:o:microsoft:windows_10_22h2", "cpe:2.3:o:microsoft:windows_10_21h2"]
+    msrc_product_patterns: ["Windows 10 Version*", "Windows 10 for*"]
+
+  - name: Windows 11
+    vendor: Microsoft
+    aliases: [Windows 11]
+    cpe_patterns: ["cpe:2.3:o:microsoft:windows_11_23h2", "cpe:2.3:o:microsoft:windows_11_24h2", "cpe:2.3:o:microsoft:windows_11_25h2"]
+    msrc_product_patterns: ["Windows 11 Version*", "Windows 11 for*"]
+
+  - name: Windows Server
+    vendor: Microsoft
+    aliases: [Windows Server]
+    cpe_patterns:
+      - "cpe:2.3:o:microsoft:windows_server_2016"
+      - "cpe:2.3:o:microsoft:windows_server_2019"
+      - "cpe:2.3:o:microsoft:windows_server_2022"
+      - "cpe:2.3:o:microsoft:windows_server_2025"
+    msrc_product_patterns: ["Windows Server 20*"]
+
+  - name: Microsoft Edge
+    vendor: Microsoft
+    aliases: [Microsoft Edge]
+    cpe_patterns: ["cpe:2.3:a:microsoft:edge_chromium"]
+    msrc_product_patterns: ["Microsoft Edge*"]
+
+  - name: Google Chrome
+    vendor: Google
+    aliases: [Google Chrome, Google Chromium, Chromium]
+    cpe_patterns: ["cpe:2.3:a:google:chrome"]
+
+  - name: NinjaOne
+    vendor: NinjaOne
+    aliases: [NinjaOne, NinjaRMM, Ninja RMM]
+    # The only CPE in the NVD dictionary uses the former product name.
+    cpe_patterns: ["cpe:2.3:a:ninjarmm:ninjarmm"]
+
+  - name: Huntress
+    vendor: Huntress
+    aliases: [Huntress]
+    # No CPE exists in the NVD dictionary (checked 2026-12-07): only unconfirmed text matches are possible.
+    notes: "No CPE in NVD — vulnerabilities can only be matched by name (unconfirmed)."

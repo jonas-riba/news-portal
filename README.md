@@ -5,10 +5,11 @@ news and security vulnerabilities for an IT administrator managing Microsoft 365
 endpoints and Teams Phone. Runs as a Docker Compose stack, deployed by Coolify from this private
 repository.
 
-> **Status: M1–M4 complete** — authentication, dashboard, all navigation sections, Microsoft news
-> collection (5 verified sources) with categorisation, relevance, summaries and deduplication, the
-> daily 06:00 run, manual runs and collection history. Vulnerability intelligence (MSRC, NVD, CISA KEV)
-> and the product inventory follow in M5–M6 — see [`docs/implementation-plan.md`](docs/implementation-plan.md).
+> **Status: M1–M6 complete** — authentication, dashboard, Microsoft news (5 verified sources, categorised
+> and deduplicated), vulnerabilities from MSRC, NVD and CISA KEV with change history, an editable
+> product inventory with confirmed / potential / unconfirmed matching, the daily 06:00 run, manual runs
+> and collection history. Open: catch-up after missed runs, backup scripts, hardening — see
+> [`docs/implementation-plan.md`](docs/implementation-plan.md).
 
 ## Stack
 

@@ -23,6 +23,7 @@ from sqlalchemy.dialects.postgresql import insert
 
 from app import __version__
 from app.cli import alembic_config, wait_for_db
+from app.collection.runner import catch_up_if_missed
 from app.config import Settings, get_settings
 from app.db import (
     LOCK_SCHEDULER_LEADER,
@@ -71,6 +72,11 @@ class Worker:
         self.scheduler.start()
         jobs = [{"id": j.id, "next_run": str(j.next_run_time)} for j in self.scheduler.get_jobs()]
         log.info("became scheduler leader", extra={"worker_id": self.worker_id, "jobs": jobs})
+        # The scheduler keeps jobs in memory: if the worker was down at the scheduled time, catch up once.
+        with session_scope() as db:
+            catch_up_if_missed(
+                db, self.settings.collection_hour, self.settings.collection_minute, self.settings.scheduler_timezone
+            )
 
     def leader_alive(self) -> bool:
         """The lock lives as long as its database session. Verify this session still owns it."""

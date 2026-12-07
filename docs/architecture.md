@@ -92,6 +92,25 @@ Python dependencies are declared in `backend/pyproject.toml` and locked with has
 
 PostgreSQL is pinned to **17**: a major-version upgrade requires a dump/restore and must never happen implicitly through a tag change.
 
+### D11 — Vulnerability sources and matching
+- **MSRC** (CVRF API v3): only documents first released within `MSRC_MONTHS` (default 3) are read, and
+  each only when its `CurrentReleaseDate` changed — Microsoft re-publishes old documents constantly.
+  CVEs that affect only Azure Linux / CBL-Mariner packages (`azl…`) are skipped (≈ half of a month).
+  MSRC is the only source for Microsoft cloud services, which have no CPE.
+- **NVD** (CVE API 2.0): one query per *exact* inventory CPE pattern (`virtualMatchString` does not do
+  prefix matching). First run: CVEs published in the last 120 days; then incremental by lastModified.
+  NVD re-analyses old CVEs in bulk, so modifications never import CVEs older than `nvd_max_age_days`.
+  Recently added KEV entries without NVD data are fetched individually (structured matching).
+- **CISA KEV**: the complete catalog (conditional GET); KEV/exploited status is shown independently of CVSS.
+- One record per CVE keeps each source's raw view (`source_data`); the displayed fields are derived with
+  documented precedence (`app/vulns/derive.py`) and every change of a tracked field is written to
+  `vulnerability_history`.
+- **Matching** (`app/vulns/matching.py`): *confirmed* = structured identifier (CPE / MSRC product name) and a
+  deployed version inside the affected range / below the fixed build of the same release line — or a
+  Microsoft cloud service listed by MSRC; *potential* = structured identifier, version not checkable;
+  *unconfirmed* = name/alias in the advisory text only (last 365 days). Known, patched versions produce
+  no match. Every match stores the reasons shown in the UI.
+
 ## 3. Module layout (backend)
 
 ```

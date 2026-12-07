@@ -35,7 +35,14 @@ const SESSION = { user: { id: 1, username: 'admin', role: 'admin' }, csrf_token:
 const WORKER = { online: true, leader: { hostname: 'worker-1' }, last_seen_at: new Date().toISOString(), workers: [] }
 const DASHBOARD = {
   news: { new_today: 4, unread: 120, important_unread: 3 },
-  vulnerabilities: null,
+  vulnerabilities: {
+    new_today: 2,
+    new_7d: 9,
+    critical_30d: 1,
+    exploited: 1,
+    exploited_unconfirmed: 3,
+    latest_exploited: [{ cve_id: 'CVE-2026-1000', title: 'Windows Kernel EoP', severity: 'high', cvss_score: 7.8, is_kev: true, kev_due_date: '2026-12-26' }],
+  },
   latest_important: [
     {
       id: 7,
@@ -108,12 +115,14 @@ describe('App', () => {
     expect(screen.getByText('120')).toBeInTheDocument()
   })
 
-  it('never shows vulnerability counts before they exist (M5)', async () => {
+  it('shows vulnerability widgets and exploited CVEs on the dashboard', async () => {
     serve((url) => (url.endsWith('/api/auth/me') ? [200, SESSION] : url.endsWith('/api/dashboard') ? [200, DASHBOARD] : [404, {}]))
     renderApp('/')
     const section = await screen.findByRole('region', { name: 'Vulnerabilities' })
-    expect(within(section).getAllByText('Available from milestone M5')).toHaveLength(3)
-    expect(within(section).queryByText('0')).toBeNull()
+    expect(await within(section).findByText('9 in the last 7 days')).toBeInTheDocument()
+    expect(within(section).getByText('+3 unconfirmed · review')).toBeInTheDocument()
+    expect(screen.getByText('CVE-2026-1000')).toBeInTheDocument()
+    expect(screen.getByText('CISA due 2026-12-26')).toBeInTheDocument()
   })
 
   it('lists news and toggles a bookmark with the CSRF token', async () => {
@@ -135,9 +144,37 @@ describe('App', () => {
     expect(JSON.parse(String(call[1]!.body))).toEqual({ is_bookmarked: true })
   })
 
-  it('marks planned sections honestly', async () => {
-    serve((url) => (url.endsWith('/api/auth/me') ? [200, SESSION] : [404, {}]))
+  it('lists matched vulnerabilities and opens the detail with match reasons', async () => {
+    const vuln = {
+      cve_id: 'CVE-2026-1000', title: 'Windows Kernel EoP', severity: 'high', cvss_score: 7.8, cvss_version: '3.1',
+      msrc_severity: 'Important', impact: 'Elevation of Privilege', published_at: '2026-11-11T08:00:00Z',
+      first_seen_at: '2026-12-07T06:00:00Z', exploited: true, publicly_disclosed: false, is_kev: true,
+      kev_date_added: '2026-12-05', kev_due_date: '2026-12-26', kev_ransomware: 'Known', has_patch: true,
+      patches: [{ kb: 'KB5132043', url: 'https://catalog.example', fixed_build: '10.0.26100.9911', type: 'Security Update' }],
+      sources: ['kev', 'msrc'],
+      matches: [{ product_id: 1, product_name: 'Windows 11', confidence: 'confirmed', matched_versions: ['10.0.26100.4652'] }],
+      best_confidence: 'confirmed',
+      links: { nvd: 'https://nvd.nist.gov/x', msrc: 'https://msrc.microsoft.com/x' },
+    }
+    const detail = {
+      ...vuln, description: 'An EoP exists.', cvss_vector: 'CVSS:3.1/AV:L', cwes: ['CWE-416'], kev_required_action: 'Apply updates.',
+      mitigations: '', references: [], last_modified_at: null, affected: [], history: [],
+      matches: [{ ...vuln.matches[0], reasons: ['deployed 10.0.26100.4652 is below the fixed build 10.0.26100.9911 (KB5132043)'] }],
+    }
+    serve((url) => {
+      if (url.endsWith('/api/auth/me')) return [200, SESSION]
+      if (url.includes('/api/products')) return [200, []]
+      if (url.includes('/api/vulnerabilities/CVE-2026-1000')) return [200, detail]
+      if (url.includes('/api/vulnerabilities')) return [200, { items: [vuln], total: 1, page: 1, page_size: 25 }]
+      return [404, {}]
+    })
+    const user = userEvent.setup()
     renderApp('/security')
-    expect(await screen.findByText('Not available yet — planned for milestone M5')).toBeInTheDocument()
+    expect(await screen.findByText('CVE-2026-1000')).toBeInTheDocument()
+    expect(screen.getByText('KEV')).toBeInTheDocument()
+    expect(screen.getByText('KB5132043')).toBeInTheDocument()
+    expect(screen.getByText('Confirmed')).toBeInTheDocument()
+    await user.click(screen.getByText('Windows Kernel EoP'))
+    expect(await screen.findByText(/below the fixed build 10.0.26100.9911/)).toBeInTheDocument()
   })
 })

@@ -6,7 +6,8 @@ import { CollectionPage } from '@/pages/CollectionPage'
 import { DashboardPage } from '@/pages/DashboardPage'
 import { LoginPage } from '@/pages/LoginPage'
 import { NewsPage } from '@/pages/NewsPage'
-import { PlannedPage } from '@/pages/PlannedPage'
+import { ProductsPage } from '@/pages/ProductsPage'
+import { SecurityPage } from '@/pages/SecurityPage'
 import { SettingsPage } from '@/pages/SettingsPage'
 import { SourcesPage } from '@/pages/SourcesPage'
 
@@ -27,24 +28,8 @@ function RequireAuth({ children }: { children: ReactNode }) {
 const protectedRoutes: { path: string; element: ReactNode }[] = [
   { path: '/', element: <DashboardPage /> },
   { path: '/news', element: <NewsPage /> },
-  {
-    path: '/security',
-    element: (
-      <PlannedPage title="Security & Vulnerabilities" milestone="M5">
-        CVEs from MSRC, NVD and the CISA Known Exploited Vulnerabilities catalog, with severity, CVSS, exploitation status, patches and
-        matching confidence against your product inventory.
-      </PlannedPage>
-    ),
-  },
-  {
-    path: '/products',
-    element: (
-      <PlannedPage title="Monitored Products" milestone="M6">
-        An editable inventory (Intune, Teams, Windows, Edge, Chrome, NinjaOne, Huntress …) with aliases, CPE identifiers, vendors and
-        version ranges, used to match vulnerabilities.
-      </PlannedPage>
-    ),
-  },
+  { path: '/security', element: <SecurityPage /> },
+  { path: '/products', element: <ProductsPage /> },
   { path: '/sources', element: <SourcesPage /> },
   { path: '/collection', element: <CollectionPage /> },
   { path: '/settings', element: <SettingsPage /> },

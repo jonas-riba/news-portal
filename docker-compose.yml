@@ -33,6 +33,8 @@ services:
       SCHEDULER_TIMEZONE: ${SCHEDULER_TIMEZONE:-Europe/Zurich}
       COLLECTION_HOUR: ${COLLECTION_HOUR:-6}
       COLLECTION_MINUTE: ${COLLECTION_MINUTE:-0}
+      NVD_API_KEY: ${NVD_API_KEY:-}
+      MSRC_MONTHS: ${MSRC_MONTHS:-3}
     depends_on:
       db:
         condition: service_healthy
@@ -70,6 +72,8 @@ services:
       SCHEDULER_TIMEZONE: ${SCHEDULER_TIMEZONE:-Europe/Zurich}
       COLLECTION_HOUR: ${COLLECTION_HOUR:-6}
       COLLECTION_MINUTE: ${COLLECTION_MINUTE:-0}
+      NVD_API_KEY: ${NVD_API_KEY:-}
+      MSRC_MONTHS: ${MSRC_MONTHS:-3}
     depends_on:
       db:
         condition: service_healthy

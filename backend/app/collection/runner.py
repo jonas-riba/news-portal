@@ -10,6 +10,9 @@ from __future__ import annotations
 import logging
 import traceback
 from collections.abc import Callable
+from datetime import datetime, time, timedelta
+from typing import Any
+from zoneinfo import ZoneInfo
 
 from sqlalchemy import select, update
 from sqlalchemy.orm import Session
@@ -18,10 +21,16 @@ from app.collectors.base import CollectionResult
 from app.collectors.http import Fetcher, FetchError
 from app.collectors.learn_whatsnew import collect_learn_whatsnew
 from app.collectors.rss import collect_rss
+from app.config import get_settings
 from app.db import LOCK_COLLECTION_RUN, get_lock_engine, new_session, try_advisory_lock
 from app.models import CollectionRun, CollectionRunStep, Source
 from app.models.base import utcnow
 from app.news.ingest import ingest_items
+from app.vulns.kev import collect_kev
+from app.vulns.matching import rematch
+from app.vulns.msrc import collect_msrc
+from app.vulns.nvd import collect_nvd, enrich_kev
+from app.vulns.store import UpsertCounts
 
 log = logging.getLogger(__name__)
 
@@ -48,6 +57,33 @@ def enqueue_run(db: Session, trigger: str, user_id: int | None = None) -> Collec
     return run
 
 
+def last_scheduled_time(now: datetime, hour: int, minute: int, tz: str) -> datetime:
+    """The most recent scheduled time at or before `now` (DST-aware)."""
+    zone = ZoneInfo(tz)
+    local = now.astimezone(zone)
+    candidate = datetime.combine(local.date(), time(hour, minute), zone)
+    if candidate > local:
+        candidate = datetime.combine(local.date() - timedelta(days=1), time(hour, minute), zone)
+    return candidate
+
+
+def catch_up_if_missed(
+    db: Session, hour: int, minute: int, tz: str, now: datetime | None = None
+) -> CollectionRun | None:
+    """Queue one catch-up run when no run was queued since the last scheduled time (worker was down)."""
+    now = now or utcnow()
+    since = last_scheduled_time(now, hour, minute, tz)
+    recent = db.scalar(select(CollectionRun.id).where(CollectionRun.queued_at >= since).limit(1))
+    if recent is not None:
+        return None
+    try:
+        run = enqueue_run(db, "catch-up")
+    except RunAlreadyActive:
+        return None
+    log.warning("scheduled run was missed — catch-up run queued", extra={"run_id": run.id, "missed": since.isoformat()})
+    return run
+
+
 def recover_interrupted(db: Session) -> int:
     """Mark runs left `running` by a dead worker as interrupted. Call only while holding the run lock."""
     result = db.execute(
@@ -66,7 +102,7 @@ def recover_interrupted(db: Session) -> int:
     return result.rowcount
 
 
-def process_queue(fetcher_factory: Callable[[], Fetcher] = Fetcher) -> int:
+def process_queue(fetcher_factory: Callable[..., Fetcher] = Fetcher) -> int:
     """Execute queued runs one by one. Returns the number of runs executed. Safe to call concurrently."""
     executed = 0
     with get_lock_engine().connect() as lock_conn:
@@ -123,13 +159,45 @@ def collect_source(db: Session, fetcher: Fetcher, source: Source) -> dict[str, i
     return {**counts.__dict__, "not_modified": 0}
 
 
-def execute_run(run_id: int, fetcher_factory: Callable[[], Fetcher] = Fetcher) -> None:
+def _vuln_step(
+    db: Session, run: CollectionRun, name: str, fn: Callable[[], Any], failures: list[str], stats: dict[str, Any]
+) -> None:
+    """Run one vulnerability workflow step with failure isolation and record its counts."""
+    step = _step(db, run, name, None)
+    try:
+        result = fn()
+        db.commit()
+        step = db.get(CollectionRunStep, step.id)
+        step.status = "succeeded"
+        if isinstance(result, UpsertCounts):
+            step.items_seen, step.items_new, step.items_updated = result.seen, result.new, result.updated
+            stats[name] = {"seen": result.seen, "new": result.new, "updated": result.updated, "skipped": result.skipped}
+        elif isinstance(result, dict):
+            stats[name] = result
+            step.items_new = int(result.get("confirmed", 0)) + int(result.get("potential", 0))
+            step.items_seen = step.items_new + int(result.get("unconfirmed", 0))
+    except Exception as e:  # noqa: BLE001
+        db.rollback()
+        step = db.get(CollectionRunStep, step.id)
+        msg = str(e) if isinstance(e, FetchError) else f"{type(e).__name__}: {e}"
+        step.status, step.error = "failed", msg[:2000]
+        failures.append(name)
+        log.warning("vulnerability step failed", extra={"run_id": run.id, "step": name, "error": msg})
+    step.finished_at = utcnow()
+    db.commit()
+
+
+def execute_run(run_id: int, fetcher_factory: Callable[..., Fetcher] = Fetcher) -> None:
+    settings = get_settings()
     with new_session() as db:
         run = db.get(CollectionRun, run_id)
         assert run is not None
         totals = {"sources": 0, "failed_sources": 0, "new": 0, "updated": 0, "duplicate": 0, "skipped": 0}
+        vuln_stats: dict[str, Any] = {}
+        vuln_failures: list[str] = []
         log.info("collection run started", extra={"run_id": run_id, "trigger": run.trigger})
         try:
+            # Steps 1–3: news (one step per source)
             with fetcher_factory() as fetcher:
                 sources = db.scalars(select(Source).where(Source.enabled.is_(True)).order_by(Source.id)).all()
                 for source in sources:  # failure isolation: one broken source never stops the others
@@ -153,16 +221,60 @@ def execute_run(run_id: int, fetcher_factory: Callable[[], Fetcher] = Fetcher) -
                         log.warning("source failed", extra={"run_id": run_id, "source": source.key, "error": msg})
                     step.finished_at = utcnow()
                     db.commit()
-            failed = totals["failed_sources"]
-            run.status = "succeeded" if failed == 0 else ("failed" if failed == totals["sources"] else "partial")
-            run.error_summary = f"{failed} of {totals['sources']} sources failed" if failed else None
+
+            # Steps 4–7: vulnerabilities, then matching against the inventory
+            nvd_interval = 0.7 if settings.nvd_api_key else 6.5  # NVD: 50 vs 5 requests per 30 s
+            api_key = settings.nvd_api_key.get_secret_value() if settings.nvd_api_key else None
+            with (
+                fetcher_factory(max_bytes=96 * 1024 * 1024, timeout=120.0) as big,
+                fetcher_factory(min_interval=nvd_interval, timeout=90.0, max_attempts=5) as nvd_fetcher,
+            ):
+                skip = tuple(settings.msrc_skip_product_prefixes)
+                _vuln_step(
+                    db,
+                    run,
+                    "msrc",
+                    lambda: collect_msrc(db, big, settings.msrc_months, skip),
+                    vuln_failures,
+                    vuln_stats,
+                )
+                _vuln_step(
+                    db,
+                    run,
+                    "nvd",
+                    lambda: collect_nvd(
+                        db,
+                        nvd_fetcher,
+                        api_key=api_key,
+                        initial_days=settings.nvd_initial_days,
+                        max_age_days=settings.nvd_max_age_days,
+                    ),
+                    vuln_failures,
+                    vuln_stats,
+                )
+                _vuln_step(db, run, "kev", lambda: collect_kev(db, big), vuln_failures, vuln_stats)
+                _vuln_step(
+                    db, run, "nvd-kev", lambda: enrich_kev(db, nvd_fetcher, api_key=api_key), vuln_failures, vuln_stats
+                )
+            _vuln_step(db, run, "matching", lambda: rematch(db), vuln_failures, vuln_stats)
+
+            failed_news = totals["failed_sources"]
+            failures = failed_news + len(vuln_failures)
+            total_steps = totals["sources"] + 5
+            run.status = "succeeded" if failures == 0 else ("failed" if failures == total_steps else "partial")
+            parts = []
+            if failed_news:
+                parts.append(f"{failed_news} of {totals['sources']} news sources failed")
+            if vuln_failures:
+                parts.append(f"failed: {', '.join(vuln_failures)}")
+            run.error_summary = "; ".join(parts) or None
         except Exception:  # noqa: BLE001 — unexpected crash: record it, never leave the run hanging
             db.rollback()
             run = db.get(CollectionRun, run_id)
             run.status = "failed"
             run.error_summary = traceback.format_exc(limit=5)[-2000:]
             log.exception("collection run crashed", extra={"run_id": run_id})
-        run.stats = {"news": totals}
+        run.stats = {"news": totals, "vulnerabilities": vuln_stats}
         run.finished_at = utcnow()
         db.commit()
         log.info("collection run finished", extra={"run_id": run_id, "status": run.status, **totals})

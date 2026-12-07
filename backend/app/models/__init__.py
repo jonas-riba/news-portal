@@ -5,6 +5,14 @@ from app.models.collection import CollectionRun, CollectionRunStep
 from app.models.identity import ROLE_ADMIN, LoginAttempt, User, UserSession
 from app.models.news import Article, ArticleUserState, Source
 from app.models.system import AppSetting, WorkerHeartbeat
+from app.models.vuln import (
+    CollectorState,
+    Product,
+    Vulnerability,
+    VulnerabilityAffected,
+    VulnerabilityHistory,
+    VulnerabilityMatch,
+)
 
 __all__ = [
     "ROLE_ADMIN",
@@ -14,9 +22,15 @@ __all__ = [
     "Base",
     "CollectionRun",
     "CollectionRunStep",
+    "CollectorState",
     "LoginAttempt",
+    "Product",
     "Source",
     "User",
     "UserSession",
+    "Vulnerability",
+    "VulnerabilityAffected",
+    "VulnerabilityHistory",
+    "VulnerabilityMatch",
     "WorkerHeartbeat",
 ]

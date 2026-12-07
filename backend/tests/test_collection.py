@@ -104,7 +104,11 @@ def fake_fetcher(routes: dict[str, httpx.Response]):
                 return resp
         return httpx.Response(404)
 
-    return lambda: Fetcher(transport=httpx.MockTransport(handler), sleep=lambda s: None, min_interval=0, max_attempts=2)
+    def factory(**kw):
+        kw.update(min_interval=0, max_attempts=2)
+        return Fetcher(transport=httpx.MockTransport(handler), sleep=lambda s: None, **kw)
+
+    return factory
 
 
 def test_enqueue_refuses_second_active_run(db):
@@ -149,12 +153,17 @@ def test_second_run_uses_conditional_get(db):
     seen_headers = []
 
     def handler(req):
+        if not str(req.url).startswith("https://feeds.example/roadmap"):
+            return httpx.Response(404)  # vulnerability sources are not under test here
         seen_headers.append(req.headers.get("if-none-match"))
         if req.headers.get("if-none-match") == '"abc"':
             return httpx.Response(304)
         return httpx.Response(200, content=body, headers={"etag": '"abc"'})
 
-    factory = lambda: Fetcher(transport=httpx.MockTransport(handler), sleep=lambda s: None, min_interval=0)  # noqa: E731
+    def factory(**kw):
+        kw.update(min_interval=0, max_attempts=1)
+        return Fetcher(transport=httpx.MockTransport(handler), sleep=lambda s: None, **kw)
+
     enqueue_run(db, "manual")
     process_queue(factory)
     enqueue_run(db, "manual")
@@ -181,3 +190,26 @@ def test_queue_is_not_processed_while_another_process_holds_the_run_lock(db):
         assert process_queue(fake_fetcher({})) == 0
     db.expire_all()
     assert db.scalar(select(CollectionRun)).status == "queued"
+
+
+def test_catch_up_after_missed_scheduled_run(db):
+    from datetime import UTC, datetime
+
+    from app.collection.runner import catch_up_if_missed
+
+    now = datetime(2026, 12, 8, 6, 20, tzinfo=UTC)  # 07:20 in Zurich: today's 06:00 run was missed
+    run = catch_up_if_missed(db, 6, 0, "Europe/Zurich", now=now)
+    assert run is not None and run.trigger == "catch-up"
+    assert catch_up_if_missed(db, 6, 0, "Europe/Zurich", now=now) is None  # only once
+
+
+def test_no_catch_up_when_a_run_happened_after_the_schedule(db):
+    from datetime import UTC, datetime
+
+    from app.collection.runner import catch_up_if_missed
+
+    db.add(CollectionRun(trigger="manual", status="succeeded", queued_at=datetime(2026, 12, 8, 5, 30, tzinfo=UTC)))
+    db.commit()
+    assert catch_up_if_missed(db, 6, 0, "Europe/Zurich", now=datetime(2026, 12, 8, 9, 0, tzinfo=UTC)) is None
+    # Before today's 06:00 the reference is yesterday's 06:00 — the 06:30 Zurich manual run covers today only.
+    assert catch_up_if_missed(db, 6, 0, "Europe/Zurich", now=datetime(2026, 12, 8, 4, 0, tzinfo=UTC)) is None
