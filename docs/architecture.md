@@ -1,0 +1,159 @@
+# Architecture — Microsoft Intelligence Portal
+
+This document records the architecture and the reasoning behind the important decisions. It is the reference for every milestone; update it when a decision changes.
+
+## 1. Overview
+
+A **modular monolith**: one Python code base (`backend/app`) with clear internal modules, packaged into **one Docker image** that runs in two roles, plus PostgreSQL.
+
+```
+                 Internet (HTTPS)
+                        │
+              ┌─────────▼─────────┐
+              │  Coolify proxy     │  TLS termination, domain routing (Traefik/Caddy, managed by Coolify)
+              └─────────┬─────────┘
+                        │ http://web:8000   (only service with a domain)
+┌───────────────────────┼──────────────────────────────────────────────┐
+│ compose network       │                                              │
+│              ┌────────▼────────┐          ┌──────────────────┐       │
+│              │ web             │          │ worker           │       │
+│              │ FastAPI + SPA   │          │ APScheduler      │       │
+│              │ auth, API       │          │ collectors       │       │
+│              │ runs migrations │          │ (same image)     │       │
+│              └────────┬────────┘          └────────┬─────────┘       │
+│                       │      SQL (db:5432)         │                 │
+│                       └───────────┬────────────────┘                 │
+│                          ┌────────▼────────┐                         │
+│                          │ db (PostgreSQL) │── named volume pgdata   │
+│                          └─────────────────┘                         │
+└──────────────────────────────────────────────────────────────────────┘
+```
+
+| Service | Role | Network exposure |
+| --- | --- | --- |
+| `web` | FastAPI API, authentication, serves the compiled React app, `/api/health/*` | Internal port 8000; Coolify assigns the public domain to this service only |
+| `worker` | Scheduler and all collection work (news, MSRC, NVD, CISA, matching) | None |
+| `db` | PostgreSQL 17 | None (no `ports:`), reachable as `db:5432` inside the compose network only |
+
+## 2. Key decisions
+
+### D1 — Modular monolith, one image, two roles
+Web and worker share one image (`Dockerfile`, multi-stage: Node builds the frontend → Python dependencies are installed into a virtualenv → slim runtime). Only the start command differs. Benefits: identical code and dependency versions in both roles, one build per deployment, no inter-service API to maintain. The worker talks to the web app only through the database.
+
+### D2 — The database is the coordination point (no Redis/queue)
+- **Manual collection** from the UI inserts a `collection_runs` row with status `queued`; the worker polls for queued runs. The web process never runs collectors itself, so a slow collection can never block the UI or be duplicated by multiple web workers.
+- **Single scheduler**: the worker takes a PostgreSQL *session-level advisory lock* (`pg_try_advisory_lock`) before starting APScheduler. A second worker (accidental scale-up, overlap during a redeploy) stays in standby until the lock is free. The scheduler therefore runs exactly once regardless of how many web or worker processes exist. The web process never imports the scheduler.
+- **No overlapping runs**: APScheduler `max_instances=1` + `coalesce=True`, and in addition each run claims a run-level advisory lock, which also serialises manual runs.
+- **Recovery after restarts**: on start-up the leader marks runs left in `running` with a stale heartbeat as `interrupted`, and performs a catch-up run if today's 06:00 run was missed (configurable grace period). APScheduler uses an in-memory job store; the durable state lives in `collection_runs`, which keeps recovery logic explicit and testable.
+
+Redis/Celery would add a service and failure mode without benefit at this scale (one daily run, occasional manual runs).
+
+### D3 — Migrations: explicit Alembic step, advisory-locked, before the web server starts
+The requirement asks for exactly three services *and* migrations that are separate from normal application start-up and run once per deployment. Design:
+
+- Migrations are never run by the FastAPI app itself (no `create_all`, nothing in the app lifespan).
+- The web container's start script runs `python -m app.cli prestart` (Alembic `upgrade head` under a PostgreSQL advisory lock, then the admin bootstrap) **before** `exec`-ing the web server. On a deployment this happens once; on a plain restart it is a no-op because the schema is already at `head`. The lock makes concurrent invocations safe.
+- If the migration fails, the web container exits, stays unhealthy, and Coolify reports a failed deployment instead of running new code against an old schema.
+- The worker `depends_on` web being **healthy**, so it starts only after migrations finished.
+
+*Alternative considered:* a fourth one-shot `migrate` service (`restart: "no"`, marked `exclude_from_hc: true` for Coolify). It is equally valid and Coolify documents it, but it contradicts the three-service requirement. Switching later only requires moving the `prestart` call into such a service.
+
+**Migration rules** (because Coolify recreates containers, there is a short window where old code runs against the new schema): additive changes first (new nullable columns/tables), backfill, switch code, remove old columns in a later release ("expand → contract"). Every migration must have a working `downgrade`; the test suite runs upgrade → downgrade → upgrade.
+
+### D4 — Synchronous SQLAlchemy 2.0 + psycopg 3
+FastAPI runs sync endpoints in a thread pool; the workload (an admin UI with one or few users, a batch worker) does not need async. Sync code is simpler to test and lets the worker and web share all data-access code. Driver: `psycopg` 3 (binary wheels).
+
+### D5 — Authentication: server-side sessions + CSRF double submit
+- Passwords hashed with **Argon2id** (`argon2-cffi`); rehash on login when parameters change.
+- Login creates a random 256-bit session token. The cookie (`mip_session`) contains the token; the database stores only an HMAC-SHA256 of it (keyed with `APP_SECRET_KEY`), so a database leak does not yield usable sessions.
+- Cookie flags: `HttpOnly`, `Secure` (default on; can be disabled only for local HTTP development), `SameSite=Lax`, `Path=/`. Sliding idle timeout + absolute lifetime.
+- **CSRF**: every session has its own CSRF token, delivered to the SPA via `GET /api/auth/me` and the login response, and required as `X-CSRF-Token` on all state-changing requests. Comparison is constant-time. Login itself is protected by `SameSite`, a JSON-only body (forces a CORS pre-flight cross-origin) and an `Origin` check.
+- **Brute-force protection**: failed logins are recorded; too many failures per username or per client IP within a window return HTTP 429.
+- Unknown usernames still run a password verification against a dummy hash (no user enumeration through timing).
+- Users have a `role` column (`admin` today) so more users and roles can be added later without schema redesign; per-user article state is kept in a separate table for the same reason.
+- First administrator: created from `ADMIN_USERNAME` / `ADMIN_INITIAL_PASSWORD` **only if no user exists yet**; never overwritten afterwards. Password changes happen in the UI or via `python -m app.cli reset-password`.
+
+### D6 — Behind Coolify's proxy
+Coolify terminates TLS. Uvicorn runs with `--proxy-headers` and trusts forwarded headers, so the app sees the real scheme and client IP. Only the Coolify proxy can reach `web` (no published host port), which is what makes trusting forwarded headers acceptable. No reverse proxy is shipped in the stack.
+
+### D7 — Frontend served by the backend
+The React app is built at image build time and served by FastAPI as static files with an SPA fallback (`/api/*` is never shadowed). One origin means no CORS configuration, and session cookies work without cross-site settings. Development uses the Vite dev server with a proxy to the API.
+
+UI components follow the **shadcn/ui** approach (Radix UI primitives + Tailwind CSS, components owned in `frontend/src/components/ui`): accessible, themable, no runtime CSS-in-JS, and no lock-in to a heavy component framework.
+
+### D8 — Configuration and secrets
+All configuration via environment variables (validated by `pydantic-settings` at start-up — a missing secret fails fast). `docker-compose.yml` references variables; required ones use `${VAR:?}`, which Coolify enforces before deploying. Nothing secret is committed; `.env.example` contains placeholders for local development only. Database credentials are passed as separate variables (not a URL) so passwords with special characters need no URL-encoding.
+
+### D9 — Observability
+Structured JSON logs to stdout (collected by Docker/Coolify), one event per line with `ts`, `level`, `logger`, `msg` and context fields (`run_id`, `source`, `step`). `GET /api/health/live` (process up) and `GET /api/health/ready` (database reachable) for container healthchecks; the worker publishes a heartbeat row and a heartbeat file used by its own healthcheck.
+
+### D10 — Reproducible builds
+Python dependencies are declared in `backend/pyproject.toml` and locked with hashes in `backend/requirements.lock` (`uv pip compile --universal --generate-hashes`); the image installs with `--require-hashes`. The frontend uses `package-lock.json` with `npm ci`. Base images are pinned to a major/minor tag (`python:3.12-slim`, `node:22-alpine`, `postgres:17-alpine`).
+
+PostgreSQL is pinned to **17**: a major-version upgrade requires a dump/restore and must never happen implicitly through a tag change.
+
+## 3. Module layout (backend)
+
+```
+backend/app/
+  config.py            settings (pydantic-settings)
+  db.py                engine, session factory, advisory-lock helpers
+  logging.py           JSON logging
+  models/              SQLAlchemy models (one module per domain)
+  api/                 FastAPI routers + dependencies (auth, CSRF)
+  core/security.py     password hashing, tokens, HMAC
+  services/            domain logic used by API and worker (auth, status, …)
+  collectors/          (M3, M5) RSS/HTML/API collectors behind a common interface
+  matching/            (M6) vulnerability ↔ product matching
+  worker/              scheduler, leader election, run orchestration
+  cli.py               prestart (migrate + bootstrap), reset-password, worker healthcheck
+```
+
+## 4. Database schema
+
+Tables marked **M1** are created in milestone 1; the others are designed now and created by the migration of the milestone that implements them (the design may still be refined then).
+
+### Identity & settings
+| Table | Key columns | Notes |
+| --- | --- | --- |
+| `users` **M1** | id, username (unique, case-insensitive), password_hash, role, is_active, created_at, updated_at, last_login_at, password_changed_at | role ∈ {admin}; extensible |
+| `user_sessions` **M1** | id, user_id → users, token_hash (unique), csrf_token, created_at, last_seen_at, expires_at, absolute_expires_at, ip, user_agent | rows deleted on logout / expiry |
+| `login_attempts` **M1** | id, username, ip, succeeded, attempted_at | throttling + audit; pruned periodically |
+| `app_settings` **M1** | key (pk), value (jsonb), updated_at, updated_by | runtime-editable settings |
+| `worker_heartbeats` **M1** | worker_id (pk), hostname, version, started_at, last_seen_at, is_leader | dashboard “collection status” and health |
+
+### News (M3/M4)
+| Table | Key columns | Notes |
+| --- | --- | --- |
+| `sources` | id, key (unique), name, kind (rss/atom/html/api), url, enabled, default_categories (text[]), fetch_config (jsonb), etag, last_modified, last_success_at, last_error, created_at, updated_at | the configurable source registry; seeded from `config/sources.yaml` |
+| `articles` | id, source_id, title, normalized_title, url, canonical_url (unique), published_at, collected_at, updated_at, summary, content_excerpt, categories (text[]), relevance_score (0–100), importance (low/normal/high/critical), categorisation_confidence, raw (jsonb) | dedup by canonical URL (unique) and normalised title + time window |
+| `article_user_state` | user_id, article_id (pk pair), is_read, read_at, is_bookmarked, bookmarked_at | per-user read/bookmark state |
+
+### Vulnerabilities (M5/M6)
+| Table | Key columns | Notes |
+| --- | --- | --- |
+| `vulnerabilities` | id, cve_id (unique), title, description, published_at, last_modified_at, cvss_score, cvss_vector, cvss_version, severity, cwes (text[]), exploited (MSRC), publicly_disclosed, is_kev, kev_date_added, kev_due_date, kev_ransomware, kev_required_action, has_patch, mitigations, references (jsonb), source_flags (msrc/nvd/kev), content_hash, first_seen_at, updated_at | one row per CVE, merged from all sources |
+| `vulnerability_affected` | id, vulnerability_id, source (nvd/msrc), vendor, product, cpe_match, version_start_incl/excl, version_end_incl/excl, msrc_product_id, msrc_product_name, kb_articles (text[]), fixed_build, remediation_url | raw affected-product statements per source |
+| `vulnerability_history` | id, vulnerability_id, changed_at, source, run_id, changes (jsonb: field → {old, new}) | change detection; never deleted |
+| `products` | id, name, vendor, aliases (text[]), cpe_patterns (text[]), msrc_product_names (text[]), deployed_versions (jsonb), is_cloud_service, enabled, notes | editable inventory, seeded from `config/products.yaml` |
+| `vulnerability_matches` | id, vulnerability_id, product_id (unique pair), confidence (confirmed/potential/unconfirmed), reasons (jsonb), matched_on, first_matched_at, updated_at, dismissed | result of the matching engine |
+
+### Collection (M7)
+| Table | Key columns | Notes |
+| --- | --- | --- |
+| `collection_runs` | id, trigger (scheduled/manual/catch-up), status (queued/running/succeeded/partial/failed/interrupted), requested_by, queued_at, started_at, finished_at, heartbeat_at, stats (jsonb), error_summary | also the manual-trigger queue |
+| `collection_run_steps` | id, run_id, step, status, started_at, finished_at, items_seen/new/updated, error | one row per workflow step / source → failure isolation is visible |
+| `collector_state` | key (pk), value (jsonb), updated_at | incremental cursors (NVD lastMod window, MSRC month, KEV catalog version) |
+
+## 5. Docker Compose design (Coolify)
+
+- `web` and `worker` both declare the **same `build:`** and the **same `image:` name**. The Coolify docs do not describe image sharing between services; declaring `build:` on both is the defensive choice: whichever order Coolify uses, both services get the image, and the second build is fully served from the build cache (identical layers, no second real build).
+- `web`: `expose: ["8000"]` only — no `ports:`. Coolify domain: `https://<host>:8000` on service `web`.
+- `worker`: no ports, no domain; `depends_on: web: condition: service_healthy`; healthcheck on its heartbeat file; `stop_grace_period: 60s` so a running step can finish.
+- `db`: `postgres:17-alpine`, named volume `pgdata`, `pg_isready` healthcheck, no ports.
+- All services: `restart: unless-stopped`, `init: true` (signal forwarding / zombie reaping), healthchecks, non-root application user (`app`, uid 10001) in the image.
+- Variables: required ones as `${VAR:?}` (Coolify blocks the deploy until they are set), optional ones as `${VAR:-default}`. Mark runtime secrets as **not available during build** in Coolify.
+
+## 6. Data persistence & backups (M8)
+
+PostgreSQL data lives in the named volume `pgdata`, which Coolify keeps across deployments. Volumes are not backups: `scripts/backup.sh` creates compressed `pg_dump` archives outside the repository and outside the containers, `scripts/restore.sh` restores them; scheduling (cron on the VM or Coolify's database backup feature) is documented in M8.

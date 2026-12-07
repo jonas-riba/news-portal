@@ -1,0 +1,15 @@
+# Implementation plan
+
+Each milestone ends with: automated tests green, Docker image builds, migrations upgrade/downgrade cleanly, application starts, documentation updated, and a written summary of completed and remaining work. Nothing is presented as done that is not.
+
+| # | Milestone | Scope | Done when |
+| --- | --- | --- | --- |
+| **M1** | Foundation | Repository structure, settings, JSON logging, PostgreSQL + SQLAlchemy + Alembic, M1 schema, authentication (login, logout, sessions, CSRF, throttling, password change, admin bootstrap), health endpoints, worker process with leader election and heartbeat (no jobs yet), multi-stage Dockerfile, `docker-compose.yml`, `.env.example`, frontend skeleton with login and system-status page, tests | Tests pass against real PostgreSQL; image builds; `docker compose up` starts all three services healthy |
+| **M2** | Dashboard & navigation | App shell with the seven navigation sections, dashboard widgets (fed by real endpoints as data arrives), settings page, responsive layout | Navigation works on desktop and mobile; widgets show real (possibly empty) data |
+| **M3** | News collectors | Source registry (DB + `config/sources.yaml` seed), RSS/Atom collector, HTML collector for Learn "What's new" pages, conditional GET (ETag/Last-Modified), timeouts, retry/backoff, rate limiting; News page with search and filters, read/unread, bookmarks | Every initial source verified and collected; News page usable |
+| **M4** | Categorisation, summaries, dedup | Canonical URLs, normalised-title dedup, product categorisation with confidence (uncertain ≠ discarded), relevance score and importance, extractive summaries | Duplicates avoided; categories tested against real samples |
+| **M5** | Vulnerability sources | MSRC CVRF API, NVD CVE API 2.0 (incremental by lastModified, rate limits, optional API key), CISA KEV; merge per CVE; change history | Vulnerabilities from all three sources stored with history |
+| **M6** | Inventory & matching | Product CRUD UI and API (aliases, CPE patterns, vendors, version ranges, MSRC names), matching engine (confirmed / potential / unconfirmed with reasons), KEV highlighting, Security page | Matching tested with real NVD/MSRC records |
+| **M7** | Scheduler & history | Daily 06:00 Europe/Zurich job, workflow steps 1–10, no overlap, catch-up after downtime, manual trigger via DB queue, collection history UI with errors | Scheduled, manual and catch-up runs tested |
+| **M8** | Deployment & backups | Coolify GitHub App setup guide, env configuration, domain, auto-deploy, rollback; `scripts/backup.sh` / `restore.sh` and backup scheduling docs | Deployed from GitHub via Coolify; restore tested |
+| **M9** | Hardening | Security review, dependency audit, load/edge-case testing, final documentation | Acceptance criteria 1–17 verified |

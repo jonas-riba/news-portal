@@ -1,0 +1,55 @@
+"""Request dependencies: database session, current user, CSRF enforcement."""
+
+from __future__ import annotations
+
+from collections.abc import Iterator
+from typing import Annotated
+
+from fastapi import Depends, HTTPException, Request, status
+from sqlalchemy.orm import Session
+
+from app.config import Settings, get_settings
+from app.core.security import tokens_equal
+from app.db import new_session
+from app.models import User, UserSession
+from app.services import auth as auth_service
+
+SESSION_COOKIE = "mip_session"
+CSRF_HEADER = "X-CSRF-Token"
+SAFE_METHODS = {"GET", "HEAD", "OPTIONS"}
+
+
+def get_db() -> Iterator[Session]:
+    db = new_session()
+    try:
+        yield db
+    finally:
+        db.close()
+
+
+DbDep = Annotated[Session, Depends(get_db)]
+SettingsDep = Annotated[Settings, Depends(get_settings)]
+
+
+def client_ip(request: Request) -> str | None:
+    # Uvicorn runs with --proxy-headers, so this is the client address reported by the Coolify proxy.
+    return request.client.host if request.client else None
+
+
+def get_current_session(request: Request, db: DbDep, settings: SettingsDep) -> UserSession:
+    sess = auth_service.resolve_session(db, settings, request.cookies.get(SESSION_COOKIE))
+    if sess is None:
+        raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Not authenticated")
+    if request.method not in SAFE_METHODS and not tokens_equal(request.headers.get(CSRF_HEADER), sess.csrf_token):
+        raise HTTPException(status.HTTP_403_FORBIDDEN, "Missing or invalid CSRF token")
+    return sess
+
+
+CurrentSession = Annotated[UserSession, Depends(get_current_session)]
+
+
+def get_current_user(sess: CurrentSession) -> User:
+    return sess.user
+
+
+CurrentUser = Annotated[User, Depends(get_current_user)]

@@ -1,0 +1,70 @@
+"""Application settings, loaded from environment variables (validated at start-up)."""
+
+from __future__ import annotations
+
+from functools import lru_cache
+from pathlib import Path
+from typing import Literal
+
+from pydantic import Field, SecretStr, field_validator
+from pydantic_settings import BaseSettings, SettingsConfigDict
+from sqlalchemy.engine import URL
+
+
+class Settings(BaseSettings):
+    model_config = SettingsConfigDict(env_file=None, extra="ignore", case_sensitive=False)
+
+    app_env: Literal["production", "development", "test"] = "production"
+    # Used as HMAC key for session tokens. Must be long and random.
+    app_secret_key: SecretStr = Field(min_length=32)
+    log_level: str = "INFO"
+
+    # Database — passed as parts so passwords never need URL encoding.
+    postgres_host: str = "db"
+    postgres_port: int = 5432
+    postgres_db: str = "intel"
+    postgres_user: str = "intel"
+    postgres_password: SecretStr
+    # Optional full URL override (used by tests / tooling).
+    database_url: str | None = None
+    db_pool_size: int = 5
+
+    # Authentication
+    admin_username: str = "admin"
+    admin_initial_password: SecretStr | None = None
+    cookie_secure: bool = True
+    session_idle_hours: float = 12
+    session_absolute_hours: float = 24 * 7
+    login_max_failures: int = 5
+    login_failure_window_minutes: int = 15
+
+    # Web
+    static_dir: Path = Path("/app/frontend_dist")
+
+    # Worker
+    scheduler_timezone: str = "Europe/Zurich"
+    worker_heartbeat_seconds: int = 30
+    worker_heartbeat_file: Path = Path("/tmp/worker-heartbeat")  # noqa: S108 — container-local liveness file
+
+    @field_validator("log_level")
+    @classmethod
+    def _upper(cls, v: str) -> str:
+        return v.upper()
+
+    @property
+    def sqlalchemy_url(self) -> URL | str:
+        if self.database_url:
+            return self.database_url.replace("postgresql://", "postgresql+psycopg://", 1)
+        return URL.create(
+            "postgresql+psycopg",
+            username=self.postgres_user,
+            password=self.postgres_password.get_secret_value(),
+            host=self.postgres_host,
+            port=self.postgres_port,
+            database=self.postgres_db,
+        )
+
+
+@lru_cache
+def get_settings() -> Settings:
+    return Settings()  # type: ignore[call-arg]

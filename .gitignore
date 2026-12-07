@@ -1,0 +1,39 @@
+# Secrets and local configuration — never commit
+.env
+.env.*
+!.env.example
+
+# Python
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+.coverage
+htmlcov/
+
+# Node / frontend
+node_modules/
+frontend/dist/
+*.tsbuildinfo
+
+# Data, logs and backups — live outside the repository
+backups/
+*.dump
+*.sql.gz
+logs/
+*.log
+pgdata/
+
+# Editors / OS
+.vscode/*
+!.vscode/extensions.json
+.idea/
+.DS_Store
+Thumbs.db
+
+# Local-only compose overrides (e.g. a published port for testing)
+docker-compose.override.yml

@@ -1,0 +1,113 @@
+# Microsoft Intelligence Portal — production stack for Coolify (Git-based Docker Compose build pack).
+#
+# - Only `web` gets a domain in Coolify:  https://<your-host>:8000  (":8000" = container port, not public).
+# - `db` and `worker` are internal only. No service publishes a host port (`ports:`).
+# - Required variables use the ":?" form; Coolify blocks the deployment until they are set.
+# - Data lives in the named volume `pgdata`, which survives rebuilds and redeployments.
+#   A volume is not a backup — see docs/deployment-coolify.md (backups are milestone M8).
+
+services:
+  web:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: m365-intelligence-portal:latest
+    command: ["start-web"]
+    restart: unless-stopped
+    init: true
+    expose:
+      - "8000"
+    environment:
+      APP_ENV: ${APP_ENV:-production}
+      APP_SECRET_KEY: ${APP_SECRET_KEY:?APP_SECRET_KEY is required (at least 32 random characters)}
+      LOG_LEVEL: ${LOG_LEVEL:-INFO}
+      POSTGRES_HOST: db
+      POSTGRES_PORT: "5432"
+      POSTGRES_DB: ${POSTGRES_DB:-intel}
+      POSTGRES_USER: ${POSTGRES_USER:-intel}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD is required}
+      ADMIN_USERNAME: ${ADMIN_USERNAME:-admin}
+      ADMIN_INITIAL_PASSWORD: ${ADMIN_INITIAL_PASSWORD:?ADMIN_INITIAL_PASSWORD is required (only used to create the first admin)}
+      COOKIE_SECURE: ${COOKIE_SECURE:-true}
+      WEB_CONCURRENCY: ${WEB_CONCURRENCY:-2}
+      SCHEDULER_TIMEZONE: ${SCHEDULER_TIMEZONE:-Europe/Zurich}
+    depends_on:
+      db:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "python", "-c", "import sys, urllib.request; sys.exit(0 if urllib.request.urlopen('http://127.0.0.1:8000/api/health/ready', timeout=4).status == 200 else 1)"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 60s
+    stop_grace_period: 20s
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "5"
+
+  worker:
+    # Same image as web (identical build → served from the build cache), different command.
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: m365-intelligence-portal:latest
+    command: ["python", "-m", "app.worker"]
+    restart: unless-stopped
+    init: true
+    environment:
+      APP_ENV: ${APP_ENV:-production}
+      APP_SECRET_KEY: ${APP_SECRET_KEY:?APP_SECRET_KEY is required (at least 32 random characters)}
+      LOG_LEVEL: ${LOG_LEVEL:-INFO}
+      POSTGRES_HOST: db
+      POSTGRES_PORT: "5432"
+      POSTGRES_DB: ${POSTGRES_DB:-intel}
+      POSTGRES_USER: ${POSTGRES_USER:-intel}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD is required}
+      SCHEDULER_TIMEZONE: ${SCHEDULER_TIMEZONE:-Europe/Zurich}
+    depends_on:
+      db:
+        condition: service_healthy
+      web:
+        # web runs the migrations before it becomes healthy
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "python", "-m", "app.cli", "worker-healthy"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 120s
+    stop_grace_period: 60s
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "5"
+
+  db:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-intel}
+      POSTGRES_USER: ${POSTGRES_USER:-intel}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD is required}
+      POSTGRES_INITDB_ARGS: "--auth-host=scram-sha-256"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    shm_size: 128mb
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U \"$${POSTGRES_USER}\" -d \"$${POSTGRES_DB}\""]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 30s
+    stop_grace_period: 60s
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "5"
+
+volumes:
+  pgdata:

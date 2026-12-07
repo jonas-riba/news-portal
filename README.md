@@ -1,2 +1,97 @@
-# news-portal
-Intune and M365 News Agent
+# Microsoft Intelligence Portal
+
+Self-hosted web application that collects, categorises, summarises and displays Microsoft technology
+news and security vulnerabilities for an IT administrator managing Microsoft 365, Intune, Windows
+endpoints and Teams Phone. Runs as a Docker Compose stack, deployed by Coolify from this private
+repository.
+
+> **Status: milestone M1 (foundation) complete.** Authentication, database, migrations, worker
+> process and deployment stack are in place. News, vulnerabilities, inventory, scheduler jobs and the
+> dashboard follow in M2–M9 — see [`docs/implementation-plan.md`](docs/implementation-plan.md).
+
+## Stack
+
+| Layer | Technology |
+| --- | --- |
+| Backend | Python 3.12, FastAPI, SQLAlchemy 2, Alembic, Pydantic, APScheduler |
+| Frontend | React, TypeScript, Vite, Tailwind CSS, Radix UI (shadcn/ui-style components) |
+| Database | PostgreSQL 17 |
+| Deployment | Docker multi-stage image, Docker Compose (`web`, `worker`, `db`), Coolify |
+
+Architecture and the reasons behind each decision: [`docs/architecture.md`](docs/architecture.md).
+
+## Repository layout
+
+```
+docker-compose.yml   production stack (Coolify)          Dockerfile      one image for web + worker
+.env.example         variables for local runs             scripts/        container scripts (backup/restore in M8)
+backend/             FastAPI app, Alembic, tests          frontend/       React app
+config/              non-secret seed data                  docs/           architecture, plan, deployment
+```
+
+## Production deployment
+
+Follow [`docs/deployment-coolify.md`](docs/deployment-coolify.md): connect the GitHub App, create a
+Docker Compose resource on branch `main`, set `APP_SECRET_KEY`, `POSTGRES_PASSWORD` and
+`ADMIN_INITIAL_PASSWORD`, assign `https://<domain>:8000` to the `web` service, deploy. Every push to
+`main` redeploys; the database volume is kept.
+
+## Local development
+
+Requirements: Python 3.12, Node.js 22+, and a PostgreSQL 15+ server for running the app (the test
+suite starts its own temporary PostgreSQL).
+
+```bash
+# Backend
+python -m venv .venv && . .venv/bin/activate            # Windows: .venv\Scripts\activate
+pip install -e "backend[dev]"
+cd backend
+export APP_ENV=development COOKIE_SECURE=false \
+       APP_SECRET_KEY=$(openssl rand -hex 32) \
+       DATABASE_URL=postgresql://user:pass@localhost:5432/intel \
+       POSTGRES_PASSWORD=unused ADMIN_INITIAL_PASSWORD='a-long-dev-password'
+python -m app.cli prestart                                # migrate + create the admin
+uvicorn app.main:create_app --factory --reload --port 8000
+python -m app.worker                                      # second terminal: the worker
+
+# Frontend (second terminal) — proxies /api to :8000
+cd frontend && npm ci && npm run dev                      # http://localhost:5173
+```
+
+In development, API docs are available at `/api/docs` (disabled in production).
+
+### Running the whole stack with Docker
+
+```bash
+cp .env.example .env      # fill in the values; set COOKIE_SECURE=false for plain http
+docker compose up --build
+```
+
+No service publishes a host port. For a quick local look, create a `docker-compose.override.yml`
+(git-ignored) that adds `ports: ["8000:8000"]` to `web`, then open http://localhost:8000.
+
+## Tests
+
+```bash
+cd backend && pytest          # starts a throw-away PostgreSQL automatically (pgserver)
+ruff check . && ruff format --check .
+cd ../frontend && npm test && npm run typecheck
+```
+
+Set `TEST_DATABASE_URL` to run the backend tests against an existing PostgreSQL instead.
+
+## Dependency updates
+
+```bash
+cd backend
+uv pip compile pyproject.toml --universal --python-version 3.12 --generate-hashes --no-header -o requirements.lock
+```
+
+The image installs only from `requirements.lock` (with hashes) and `package-lock.json`.
+
+## Security notes
+
+- No secrets in the repository; production values live in Coolify's environment variables.
+- Passwords: Argon2id. Sessions: random tokens, stored only as HMAC; `HttpOnly`, `Secure`,
+  `SameSite=Lax` cookies; CSRF token on every state-changing request; login throttling.
+- Only the `web` service is reachable, through Coolify's HTTPS proxy. The database has no published port.
