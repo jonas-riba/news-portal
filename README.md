@@ -36,6 +36,8 @@ Docker Compose resource on branch `main`, set `APP_SECRET_KEY`, `POSTGRES_PASSWO
 `ADMIN_INITIAL_PASSWORD`, assign `https://<domain>:8000` to the `web` service, deploy. Every push to
 `main` redeploys; the database volume is kept.
 
+Without Coolify (e.g. directly on a Proxmox VM): see [`docs/deployment-standalone.md`](docs/deployment-standalone.md).
+
 ## Local development
 
 Requirements: Python 3.12, Node.js 22+, and a PostgreSQL 15+ server for running the app (the test

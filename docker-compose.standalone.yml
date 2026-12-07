@@ -1,0 +1,13 @@
+# Overlay for running WITHOUT Coolify (e.g. directly on a Proxmox VM):
+#
+#   docker compose -f docker-compose.yml -f docker-compose.standalone.yml up -d --build
+#
+# It publishes the web port on the VM (Coolify's proxy does this job otherwise) and defaults
+# COOKIE_SECURE to false, because the site is then served over plain HTTP on the LAN.
+# Do not expose this port to the internet without HTTPS in front of it.
+services:
+  web:
+    ports:
+      - "${WEB_PORT:-8000}:8000"
+    environment:
+      COOKIE_SECURE: ${COOKIE_SECURE:-false}
