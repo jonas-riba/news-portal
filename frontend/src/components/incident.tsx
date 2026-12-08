@@ -1,7 +1,7 @@
 import { Database, ExternalLink, Lock, Newspaper, ShieldX } from 'lucide-react'
 import { Badge } from '@/components/ui/card'
 import type { Incident, IncidentKind, IncidentVerification } from '@/lib/api'
-import { formatDateTime } from '@/lib/utils'
+import { formatDateTime, safeHref } from '@/lib/utils'
 
 export const KIND_LABEL: Record<IncidentKind, string> = {
   breach: 'Data breach',
@@ -47,7 +47,7 @@ export function IncidentCard({ i }: { i: Incident }) {
         {i.sector && <Badge variant="outline">{i.sector}</Badge>}
         <span className="ml-auto text-xs text-muted-foreground">{formatDateTime(i.disclosed_at)}</span>
       </div>
-      <a href={i.url} target="_blank" rel="noreferrer noopener" className="font-medium hover:text-primary hover:underline">
+      <a href={safeHref(i.url)} target="_blank" rel="noreferrer noopener" className="font-medium hover:text-primary hover:underline">
         {i.organisation && i.kind !== 'attack' ? i.organisation : i.title}
         <ExternalLink className="ml-1 inline size-3.5 align-baseline opacity-60" />
       </a>

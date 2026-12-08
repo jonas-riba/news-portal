@@ -15,6 +15,18 @@ _TRACKING = re.compile(r"^(utm_.*|ocid|wt\.mc_id|mc_id|fbclid|gclid|cmpid|icid|c
 _CASE_INSENSITIVE_PATH_HOSTS = {"learn.microsoft.com", "techcommunity.microsoft.com", "www.microsoft.com"}
 
 
+def is_web_url(url: object) -> bool:
+    """True for absolute http(s) URLs only. Links from feeds and APIs are third-party data:
+    javascript:, data:, file: and relative URLs are never stored or rendered as links."""
+    if not isinstance(url, str) or len(url) > 4000:
+        return False
+    try:
+        parts = urlsplit(url.strip())
+    except ValueError:
+        return False
+    return parts.scheme in ("http", "https") and bool(parts.hostname)
+
+
 def canonical_url(url: str, keep_fragment: bool = False) -> str:
     parts = urlsplit(url.strip())
     scheme = "https" if parts.scheme in ("http", "https") else parts.scheme

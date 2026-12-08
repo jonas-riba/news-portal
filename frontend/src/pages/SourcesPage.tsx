@@ -7,7 +7,7 @@ import { Alert, Badge, Card } from '@/components/ui/card'
 import { Input, Label } from '@/components/ui/form'
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/overlay'
 import { ApiError, api, type Source } from '@/lib/api'
-import { formatDateTime, relativeTime } from '@/lib/utils'
+import { formatDateTime, relativeTime, safeHref } from '@/lib/utils'
 
 const KIND_LABEL: Record<Source['kind'], string> = {
   rss: 'RSS / Atom',
@@ -196,7 +196,7 @@ export function SourcesPage() {
                   {!s.enabled && <Badge variant="outline">disabled</Badge>}
                   {s.last_error ? <Badge variant="destructive">error</Badge> : s.last_success_at ? <Badge variant="success">ok</Badge> : <Badge variant="outline">not collected yet</Badge>}
                 </div>
-                <a href={s.url} target="_blank" rel="noreferrer noopener" className="block truncate text-xs text-muted-foreground hover:underline">
+                <a href={safeHref(s.url)} target="_blank" rel="noreferrer noopener" className="block truncate text-xs text-muted-foreground hover:underline">
                   {s.url}
                 </a>
               </div>

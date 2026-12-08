@@ -7,7 +7,7 @@ import { Button } from '@/components/ui/button'
 import { Alert, Badge, Card } from '@/components/ui/card'
 import { Input } from '@/components/ui/form'
 import { type Article, api, type Facets, type NewsPage as NewsPageData } from '@/lib/api'
-import { cn, formatDateTime } from '@/lib/utils'
+import { cn, formatDateTime, safeHref } from '@/lib/utils'
 
 const PAGE_SIZE = 25
 
@@ -196,7 +196,7 @@ export function NewsPage() {
               <div className="flex items-start gap-3">
                 <div className="min-w-0 flex-1">
                   <a
-                    href={a.url}
+                    href={safeHref(a.url)}
                     target="_blank"
                     rel="noreferrer noopener"
                     onClick={() => !a.is_read && setState.mutate({ id: a.id, body: { is_read: true } })}

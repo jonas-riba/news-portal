@@ -18,6 +18,7 @@ import re
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
 from typing import Any
+from urllib.parse import quote
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -26,7 +27,7 @@ from app.collectors.http import Fetcher, FetchError
 from app.collectors.rss import collect_rss
 from app.models import Incident, Source
 from app.models.base import utcnow
-from app.news.text import html_to_text, summarize
+from app.news.text import html_to_text, is_web_url, summarize
 
 log = logging.getLogger(__name__)
 
@@ -89,7 +90,7 @@ def parse_hibp(breaches: list[dict[str, Any]], max_age_days: int, now: datetime)
                 kind="breach",
                 verification="verified" if b.get("IsVerified") else "unverified",
                 title=f"{b.get('Title') or name}: data breach",
-                url=f"https://haveibeenpwned.com/Breach/{name}",
+                url=f"https://haveibeenpwned.com/Breach/{quote(name, safe='')}",
                 disclosed_at=added,
                 occurred_at=_dt(b.get("BreachDate")),
                 organisation=b.get("Title") or name,
@@ -142,7 +143,7 @@ def parse_ransomware_live(victims: list[dict[str, Any]], max_age_days: int, now:
                 kind="ransomware",
                 verification="claimed",
                 title=f"{victim} — claimed by the {group} ransomware group" if group else victim,
-                url=v.get("url") or "https://www.ransomware.live/",
+                url=v["url"] if is_web_url(v.get("url")) else "https://www.ransomware.live/",
                 disclosed_at=discovered,
                 occurred_at=_dt(v.get("attackdate")),
                 organisation=victim[:500],
@@ -212,7 +213,7 @@ def items_from_rss(
     for item in res.items:
         text = html_to_text(item.content_html)
         cls = classify_news(item.title, text)
-        if cls is None or (item.published_at and item.published_at < cutoff):
+        if cls is None or not is_web_url(item.url) or (item.published_at and item.published_at < cutoff):
             skipped += 1
             continue
         kind, org, country = cls

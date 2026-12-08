@@ -13,7 +13,29 @@
 | M7 Scheduler & history | ✅ done — daily 06:00 Europe/Zurich run (news + vulnerabilities + matching), manual queue, no-overlap lock, interrupted-run recovery, one catch-up run after a missed schedule, history UI |
 | Extra: Cyberattacks | ✅ done — HIBP breaches (verified), ransomware.live claims (marked unverified), 5 security newsrooms filtered to incident reports; filters incl. DACH, dashboard card |
 | M8 Deployment & backups | ✅ done — Coolify + standalone guides; `scripts/backup.sh` / `restore.sh` (verified dumps, checksums, retention, safety backup before restore), cron + off-site docs; restore round-trip tested |
-| M9 Hardening | open |
+| M9 Hardening | ⚙️ security review + dependency audit done ([security-review.md](security-review.md)); https-only fetching incl. redirects, link sanitising, route-auth test. Acceptance criteria 2–4 wait for the Coolify deployment (see below) |
+
+### Acceptance criteria (status 2026-12-08)
+
+| # | Criterion | Status |
+| --- | --- | --- |
+| 1 | Built with Docker Compose | ✅ running on the Proxmox VM (standalone overlay) |
+| 2 | Deployed from GitHub via Coolify | ⏳ guide ready ([deployment-coolify.md](deployment-coolify.md)); not yet deployed — Coolify not ready |
+| 3 | Push to main triggers deployment | ⏳ with Coolify (GitHub App webhook); standalone uses `update-standalone.sh` |
+| 4 | Dashboard via HTTPS | ⏳ with Coolify/Traefik; standalone serves HTTP on the LAN only |
+| 5 | Authentication | ✅ tests + live |
+| 6 | News collected and categorised | ✅ 5 sources live, categorisation tests |
+| 7 | No duplicate articles | ✅ canonical URL + normalised title dedup, tests |
+| 8 | Vulnerabilities from MSRC, NVD, CISA | ✅ live run + tests |
+| 9 | Matching with configurable inventory | ✅ editable inventory, tests |
+| 10 | Confirmed vs potential | ✅ plus *unconfirmed*, with reasons |
+| 11 | Known exploited highlighted | ✅ KEV badges, dashboard card |
+| 12 | Daily 06:00 Europe/Zurich | ✅ scheduler + catch-up, tests |
+| 13 | History and errors visible | ✅ Collection History page |
+| 14 | Manual collection | ✅ "Run collection now" |
+| 15 | Data survives deployments/restarts | ✅ named volume `pgdata`; updates keep data |
+| 16 | Backups and restore documented | ✅ [backup-restore.md](backup-restore.md), round-trip tested |
+| 17 | Maintained only via GitHub + Coolify | ⏳ after 2–4; no manual steps besides env variables are needed |
 
 Each milestone ends with: automated tests green, Docker image builds, migrations upgrade/downgrade cleanly, application starts, documentation updated, and a written summary of completed and remaining work. Nothing is presented as done that is not.
 

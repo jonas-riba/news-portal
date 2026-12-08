@@ -6,7 +6,7 @@ import { IncidentCard } from '@/components/incident'
 import { SeverityBadge } from '@/components/vuln'
 import { Alert, Badge, Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { api, type Dashboard } from '@/lib/api'
-import { formatDateTime, relativeTime } from '@/lib/utils'
+import { formatDateTime, relativeTime, safeHref } from '@/lib/utils'
 
 export function DashboardPage() {
   const q = useQuery({ queryKey: ['dashboard'], queryFn: () => api<Dashboard>('/api/dashboard'), refetchInterval: 30_000 })
@@ -138,7 +138,7 @@ export function DashboardPage() {
             <ul className="divide-y">
               {d?.latest_important.map((a) => (
                 <li key={a.id} className="flex flex-col gap-1.5 py-3 first:pt-0 last:pb-0">
-                  <a href={a.url} target="_blank" rel="noreferrer noopener" className="font-medium hover:text-primary hover:underline">
+                  <a href={safeHref(a.url)} target="_blank" rel="noreferrer noopener" className="font-medium hover:text-primary hover:underline">
                     {a.title}
                   </a>
                   <div className="flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground">

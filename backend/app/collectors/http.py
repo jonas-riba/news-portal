@@ -45,6 +45,12 @@ class FetchResult:
         return self.status == 304
 
 
+def _https_only(request: httpx.Request) -> None:
+    """Every request — including each redirect hop — must use https (no downgrade to plain http)."""
+    if request.url.scheme != "https":
+        raise FetchError(f"refusing non-https request: {request.url}")
+
+
 class Fetcher:
     def __init__(
         self,
@@ -69,8 +75,10 @@ class Fetcher:
         self.client = httpx.Client(
             timeout=httpx.Timeout(timeout, connect=10.0),
             follow_redirects=True,
+            max_redirects=5,
             headers={"User-Agent": USER_AGENT, "Accept-Encoding": "gzip, deflate"},
             transport=transport,
+            event_hooks={"request": [_https_only]},
         )
 
     def close(self) -> None:

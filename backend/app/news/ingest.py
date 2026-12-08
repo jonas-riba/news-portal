@@ -13,7 +13,7 @@ from app.collectors.base import CollectedItem
 from app.models import Article, Source
 from app.models.base import utcnow
 from app.news.categorize import classify
-from app.news.text import canonical_url, content_hash, html_to_text, normalize_title, summarize
+from app.news.text import canonical_url, content_hash, html_to_text, is_web_url, normalize_title, summarize
 
 log = logging.getLogger(__name__)
 
@@ -81,7 +81,7 @@ def ingest_items(db: Session, source: Source, items: list[CollectedItem], now: d
 
     for item in items:
         counts.seen += 1
-        if _skip(item, source, now):
+        if _skip(item, source, now) or not is_web_url(item.url):
             counts.skipped += 1
             continue
         text = html_to_text(item.content_html)

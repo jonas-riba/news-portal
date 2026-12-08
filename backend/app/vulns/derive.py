@@ -13,6 +13,8 @@ from __future__ import annotations
 from datetime import date, datetime
 from typing import Any
 
+from app.news.text import is_web_url
+
 TRACKED_FIELDS = (
     "title",
     "cvss_score",
@@ -97,7 +99,7 @@ def derive(src: dict[str, Any]) -> dict[str, Any]:
     out["exploited"] = bool(kev) or bool(msrc.get("exploited"))
     out["publicly_disclosed"] = bool(msrc.get("publicly_disclosed"))
 
-    patches = list(msrc.get("patches") or [])
+    patches = [{**p, "url": p.get("url") if is_web_url(p.get("url")) else None} for p in msrc.get("patches") or []]
     nvd_patch_refs = [r for r in nvd.get("references") or [] if "Patch" in (r.get("tags") or [])]
     out["patches"] = patches
     out["has_patch"] = bool(patches) or bool(nvd_patch_refs)
@@ -107,7 +109,7 @@ def derive(src: dict[str, Any]) -> dict[str, Any]:
     seen: set[str] = set()
     for r in [*(msrc.get("references") or []), *(nvd.get("references") or []), *(kev.get("references") or [])]:
         url = r.get("url")
-        if url and url not in seen:
+        if is_web_url(url) and url not in seen:
             seen.add(url)
             refs.append(r)
     out["references"] = refs[:60]

@@ -9,7 +9,7 @@ import { Alert, Badge, Card } from '@/components/ui/card'
 import { Input } from '@/components/ui/form'
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/overlay'
 import { api, type Product, type VulnDetail, type VulnPage } from '@/lib/api'
-import { cn, formatDateTime } from '@/lib/utils'
+import { cn, formatDateTime, safeHref } from '@/lib/utils'
 
 const PAGE_SIZE = 25
 
@@ -106,7 +106,7 @@ function VulnDetailDialog({ cve, onClose }: { cve: string; onClose: () => void }
                   {v.patches.map((p, i) => (
                     <li key={i}>
                       {p.url ? (
-                        <a className="text-primary hover:underline" href={p.url} target="_blank" rel="noreferrer noopener">
+                        <a className="text-primary hover:underline" href={safeHref(p.url)} target="_blank" rel="noreferrer noopener">
                           {p.kb ?? p.type}
                         </a>
                       ) : (
@@ -170,7 +170,7 @@ function VulnDetailDialog({ cve, onClose }: { cve: string; onClose: () => void }
 
             <section className="flex flex-wrap gap-3 text-xs">
               {Object.entries(v.links).map(([k, url]) => (
-                <a key={k} href={url} target="_blank" rel="noreferrer noopener" className="inline-flex items-center gap-1 text-primary hover:underline">
+                <a key={k} href={safeHref(url)} target="_blank" rel="noreferrer noopener" className="inline-flex items-center gap-1 text-primary hover:underline">
                   {k.toUpperCase()} advisory <ExternalLink className="size-3" />
                 </a>
               ))}
@@ -181,7 +181,7 @@ function VulnDetailDialog({ cve, onClose }: { cve: string; onClose: () => void }
                 <ul className="mt-1 grid gap-0.5">
                   {v.references.map((r) => (
                     <li key={r.url} className="truncate">
-                      <a className="text-primary hover:underline" href={r.url} target="_blank" rel="noreferrer noopener">
+                      <a className="text-primary hover:underline" href={safeHref(r.url)} target="_blank" rel="noreferrer noopener">
                         {r.url}
                       </a>
                     </li>
