@@ -12,7 +12,7 @@
 | M6 Inventory & matching | ✅ done — editable inventory (15 seeded products), confirmed / potential / unconfirmed with reasons, Security page |
 | M7 Scheduler & history | ✅ done — daily 06:00 Europe/Zurich run (news + vulnerabilities + matching), manual queue, no-overlap lock, interrupted-run recovery, one catch-up run after a missed schedule, history UI |
 | Extra: Cyberattacks | ✅ done — HIBP breaches (verified), ransomware.live claims (marked unverified), 5 security newsrooms filtered to incident reports; filters incl. DACH, dashboard card |
-| M8 Deployment & backups | ⚙️ Coolify + standalone guides done; backup/restore scripts open |
+| M8 Deployment & backups | ✅ done — Coolify + standalone guides; `scripts/backup.sh` / `restore.sh` (verified dumps, checksums, retention, safety backup before restore), cron + off-site docs; restore round-trip tested |
 | M9 Hardening | open |
 
 Each milestone ends with: automated tests green, Docker image builds, migrations upgrade/downgrade cleanly, application starts, documentation updated, and a written summary of completed and remaining work. Nothing is presented as done that is not.

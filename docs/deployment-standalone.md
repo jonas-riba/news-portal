@@ -76,18 +76,17 @@ Pulls `main`, rebuilds, restarts. The `pgdata` volume is kept; migrations run au
 - For HTTPS without Coolify, put a reverse proxy (e.g. Caddy, or an existing one) in front and set
   `COOKIE_SECURE=true`. Coolify will do this for you later.
 
-## 8. Backups (until M8)
+## 8. Backups
 
 ```bash
-docker compose -f docker-compose.yml -f docker-compose.standalone.yml exec -T db \
-  pg_dump -U intel -Fc intel > ~/intel-$(date +%F).dump
+./scripts/backup.sh          # → ~/news-portal-backups/news-portal-<timestamp>.dump
 ```
 
-Copy dumps off the VM (or rely on Proxmox VM backups to a separate storage, which also capture the
-volume). Proper backup/restore scripts follow in M8.
+Schedule it daily with cron, keep a copy off the VM and test a restore once — see
+[backup-restore.md](backup-restore.md).
 
 ## 9. Moving to Coolify later
 
-Either export the database (`pg_dump` above) and restore it into the Coolify stack, or start fresh.
+Either back up the database (`./scripts/backup.sh`) and restore it into the Coolify stack, or start fresh.
 Then stop this stack: `docker compose -f docker-compose.yml -f docker-compose.standalone.yml down`
 (add `-v` only if you are sure the data is no longer needed — it deletes the volume).

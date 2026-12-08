@@ -95,9 +95,7 @@ notes will say so and a database restore from backup is the rollback path.
 - **Reset a password** (e.g. forgotten admin password): Coolify → `web` container → Terminal:
   `python -m app.cli reset-password admin` (prompts for the new password; signs out all sessions).
 - **Logs**: JSON on stdout, rotated by Docker (5 × 10 MB per container).
-- **Backups**: the `pgdata` volume is *not* a backup. Backup/restore scripts and scheduling are
-  delivered in milestone M8 — until then, use Coolify's database backup feature or run
-  `docker exec <db-container> pg_dump -U intel -Fc intel > intel-$(date +%F).dump` on the VM and copy
-  the file off the host.
+- **Backups**: the `pgdata` volume is *not* a backup. Use `scripts/backup.sh` with `DB_CONTAINER`
+  on the host (cron) — see [backup-restore.md](backup-restore.md).
 - **PostgreSQL major upgrades** (17 → 18) are never automatic: the image tag is pinned to `17`;
   upgrading requires dump → new volume → restore.

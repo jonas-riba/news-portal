@@ -5,7 +5,7 @@ news and security vulnerabilities for an IT administrator managing Microsoft 365
 endpoints and Teams Phone. Runs as a Docker Compose stack, deployed by Coolify from this private
 repository.
 
-> **Status: M1–M7 complete** — authentication, dashboard, Microsoft news (5 verified sources, categorised
+> **Status: M1–M8 complete** — authentication, dashboard, Microsoft news (5 verified sources, categorised
 > and deduplicated), vulnerabilities from MSRC, NVD and CISA KEV with change history, an editable
 > product inventory with confirmed / potential / unconfirmed matching, a **Cyberattacks** overview
 > (verified breaches from Have I Been Pwned, ransomware leak-site claims from ransomware.live, incident
@@ -27,7 +27,7 @@ Architecture and the reasons behind each decision: [`docs/architecture.md`](docs
 
 ```
 docker-compose.yml   production stack (Coolify)          Dockerfile      one image for web + worker
-.env.example         variables for local runs             scripts/        container scripts (backup/restore in M8)
+.env.example         variables for local runs             scripts/        start, update, backup & restore scripts
 backend/             FastAPI app, Alembic, tests          frontend/       React app
 config/              non-secret seed data                  docs/           architecture, plan, deployment
 ```

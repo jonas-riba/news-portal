@@ -194,4 +194,4 @@ Tables marked **M1** are created in milestone 1; the others are designed now and
 
 ## 6. Data persistence & backups (M8)
 
-PostgreSQL data lives in the named volume `pgdata`, which Coolify keeps across deployments. Volumes are not backups: `scripts/backup.sh` creates compressed `pg_dump` archives outside the repository and outside the containers, `scripts/restore.sh` restores them; scheduling (cron on the VM or Coolify's database backup feature) is documented in M8.
+PostgreSQL data lives in the named volume `pgdata`, which Coolify keeps across deployments. Volumes are not backups: `scripts/backup.sh` creates verified, checksummed `pg_dump` archives outside the repository and outside the containers (retention `KEEP_DAYS`), `scripts/restore.sh` restores them after taking a safety backup. Scheduling, off-site copies and restore tests: [backup-restore.md](backup-restore.md).
