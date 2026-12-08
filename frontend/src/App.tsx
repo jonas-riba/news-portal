@@ -4,6 +4,7 @@ import { AppLayout } from '@/components/AppLayout'
 import { useAuth } from '@/lib/auth'
 import { CollectionPage } from '@/pages/CollectionPage'
 import { DashboardPage } from '@/pages/DashboardPage'
+import { IncidentsPage } from '@/pages/IncidentsPage'
 import { LoginPage } from '@/pages/LoginPage'
 import { NewsPage } from '@/pages/NewsPage'
 import { ProductsPage } from '@/pages/ProductsPage'
@@ -30,6 +31,7 @@ const protectedRoutes: { path: string; element: ReactNode }[] = [
   { path: '/news', element: <NewsPage /> },
   { path: '/security', element: <SecurityPage /> },
   { path: '/products', element: <ProductsPage /> },
+  { path: '/cyberattacks', element: <IncidentsPage /> },
   { path: '/sources', element: <SourcesPage /> },
   { path: '/collection', element: <CollectionPage /> },
   { path: '/settings', element: <SettingsPage /> },

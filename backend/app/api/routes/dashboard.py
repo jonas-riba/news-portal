@@ -9,6 +9,7 @@ from fastapi import APIRouter
 from sqlalchemy import and_, exists, func, or_, select
 
 from app.api.deps import CurrentUser, DbDep, SettingsDep
+from app.api.routes.incidents import incident_summary
 from app.models import Article, ArticleUserState, CollectionRun, Source, Vulnerability, VulnerabilityMatch
 from app.models.base import utcnow
 from app.services.status import worker_status
@@ -144,6 +145,7 @@ def dashboard(user: CurrentUser, db: DbDep, settings: SettingsDep) -> dict[str, 
     return {
         "news": {"new_today": new_today, "unread": unread, "important_unread": important_unread},
         "vulnerabilities": vulnerability_summary(db, today_start, now),
+        "incidents": incident_summary(db),
         "latest_important": [
             {
                 "id": a.id,

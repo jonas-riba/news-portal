@@ -111,6 +111,20 @@ PostgreSQL is pinned to **17**: a major-version upgrade requires a dump/restore 
   *unconfirmed* = name/alias in the advisory text only (last 365 days). Known, patched versions produce
   no match. Every match stores the reasons shown in the UI.
 
+### D12 — Cyberattack overview (extra section)
+- Sources have a `section` (`news` | `incidents`). Incident sources never appear in Microsoft News.
+- **Have I Been Pwned** `/api/v3/breaches` (public, no key): breaches added within `max_age_days`;
+  fabricated, spam-list and retired entries are skipped. Shown as *verified*.
+- **ransomware.live** `/v2/recentvictims` (public, no key): victims published on ransomware leak sites.
+  These are **claims by criminals** — always stored and shown as *claimed / unverified*.
+- **Security newsrooms** (BleepingComputer, The Record, DataBreaches.net, SecurityWeek, The Hacker News)
+  via RSS: a rule-based classifier (`app/incidents/collect.py`) keeps only articles reporting a breach,
+  ransomware or cyberattack on an organisation, extracts the organisation name where the headline allows
+  it and recognises Swiss/German/Austrian references for the DACH filter. Shown as *reported*.
+- One `incidents` row per (source, external id); re-collection updates rows instead of duplicating them.
+  The same incident reported by several sources is intentionally kept per source (different claims,
+  different verification levels).
+
 ## 3. Module layout (backend)
 
 ```
@@ -156,6 +170,11 @@ Tables marked **M1** are created in milestone 1; the others are designed now and
 | `vulnerability_history` | id, vulnerability_id, changed_at, source, run_id, changes (jsonb: field → {old, new}) | change detection; never deleted |
 | `products` | id, name, vendor, aliases (text[]), cpe_patterns (text[]), msrc_product_names (text[]), deployed_versions (jsonb), is_cloud_service, enabled, notes | editable inventory, seeded from `config/products.yaml` |
 | `vulnerability_matches` | id, vulnerability_id, product_id (unique pair), confidence (confirmed/potential/unconfirmed), reasons (jsonb), matched_on, first_matched_at, updated_at, dismissed | result of the matching engine |
+
+### Cyberattacks (extra)
+| Table | Key columns | Notes |
+| --- | --- | --- |
+| `incidents` | id, source_id, external_id (unique per source), kind (breach/ransomware/attack), verification (verified/claimed/reported/unverified), organisation, domain, title, summary, url, occurred_at, disclosed_at, collected_at, country, sector, threat_actor, records_affected, data_classes (text[]), tags (text[]), raw (jsonb) | `sources.section` = `incidents` feeds this table |
 
 ### Collection (M7)
 | Table | Key columns | Notes |

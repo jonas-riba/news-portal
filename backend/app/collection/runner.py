@@ -23,6 +23,7 @@ from app.collectors.learn_whatsnew import collect_learn_whatsnew
 from app.collectors.rss import collect_rss
 from app.config import get_settings
 from app.db import LOCK_COLLECTION_RUN, get_lock_engine, new_session, try_advisory_lock
+from app.incidents.collect import collect_incident_source
 from app.models import CollectionRun, CollectionRunStep, Source
 from app.models.base import utcnow
 from app.news.ingest import ingest_items
@@ -195,11 +196,14 @@ def execute_run(run_id: int, fetcher_factory: Callable[..., Fetcher] = Fetcher) 
         totals = {"sources": 0, "failed_sources": 0, "new": 0, "updated": 0, "duplicate": 0, "skipped": 0}
         vuln_stats: dict[str, Any] = {}
         vuln_failures: list[str] = []
+        incident_totals = {"sources": 0, "failed_sources": 0, "new": 0, "updated": 0}
         log.info("collection run started", extra={"run_id": run_id, "trigger": run.trigger})
         try:
             # Steps 1–3: news (one step per source)
             with fetcher_factory() as fetcher:
-                sources = db.scalars(select(Source).where(Source.enabled.is_(True)).order_by(Source.id)).all()
+                sources = db.scalars(
+                    select(Source).where(Source.enabled.is_(True), Source.section == "news").order_by(Source.id)
+                ).all()
                 for source in sources:  # failure isolation: one broken source never stops the others
                     step = _step(db, run, "news", source.key)
                     totals["sources"] += 1
@@ -219,6 +223,33 @@ def execute_run(run_id: int, fetcher_factory: Callable[..., Fetcher] = Fetcher) 
                         source.last_error, source.last_error_at = msg[:2000], utcnow()
                         totals["failed_sources"] += 1
                         log.warning("source failed", extra={"run_id": run_id, "source": source.key, "error": msg})
+                    step.finished_at = utcnow()
+                    db.commit()
+
+                # Cyberattack overview: one isolated step per incident source
+                incident_sources = db.scalars(
+                    select(Source).where(Source.enabled.is_(True), Source.section == "incidents").order_by(Source.id)
+                ).all()
+                for source in incident_sources:
+                    step = _step(db, run, "incidents", source.key)
+                    incident_totals["sources"] += 1
+                    try:
+                        c = collect_incident_source(db, fetcher, source)
+                        step.status = "succeeded"
+                        step.items_seen, step.items_new, step.items_updated = c["seen"], c["new"], c["updated"]
+                        incident_totals["new"] += c["new"]
+                        incident_totals["updated"] += c["updated"]
+                    except Exception as e:  # noqa: BLE001
+                        db.rollback()
+                        source = db.get(Source, source.id)
+                        step = db.get(CollectionRunStep, step.id)
+                        msg = str(e) if isinstance(e, FetchError) else f"{type(e).__name__}: {e}"
+                        step.status, step.error = "failed", msg[:2000]
+                        source.last_error, source.last_error_at = msg[:2000], utcnow()
+                        incident_totals["failed_sources"] += 1
+                        log.warning(
+                            "incident source failed", extra={"run_id": run_id, "source": source.key, "error": msg}
+                        )
                     step.finished_at = utcnow()
                     db.commit()
 
@@ -259,12 +290,15 @@ def execute_run(run_id: int, fetcher_factory: Callable[..., Fetcher] = Fetcher) 
             _vuln_step(db, run, "matching", lambda: rematch(db), vuln_failures, vuln_stats)
 
             failed_news = totals["failed_sources"]
-            failures = failed_news + len(vuln_failures)
-            total_steps = totals["sources"] + 5
+            failed_incidents = incident_totals["failed_sources"]
+            failures = failed_news + failed_incidents + len(vuln_failures)
+            total_steps = totals["sources"] + incident_totals["sources"] + 5
             run.status = "succeeded" if failures == 0 else ("failed" if failures == total_steps else "partial")
             parts = []
             if failed_news:
                 parts.append(f"{failed_news} of {totals['sources']} news sources failed")
+            if failed_incidents:
+                parts.append(f"{failed_incidents} of {incident_totals['sources']} cyberattack sources failed")
             if vuln_failures:
                 parts.append(f"failed: {', '.join(vuln_failures)}")
             run.error_summary = "; ".join(parts) or None
@@ -274,7 +308,7 @@ def execute_run(run_id: int, fetcher_factory: Callable[..., Fetcher] = Fetcher) 
             run.status = "failed"
             run.error_summary = traceback.format_exc(limit=5)[-2000:]
             log.exception("collection run crashed", extra={"run_id": run_id})
-        run.stats = {"news": totals, "vulnerabilities": vuln_stats}
+        run.stats = {"news": totals, "incidents": incident_totals, "vulnerabilities": vuln_stats}
         run.finished_at = utcnow()
         db.commit()
         log.info("collection run finished", extra={"run_id": run_id, "status": run.status, **totals})

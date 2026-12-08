@@ -1,5 +1,6 @@
 import {
   Boxes,
+  Crosshair,
   History,
   KeyRound,
   LayoutDashboard,
@@ -32,6 +33,7 @@ export const NAV = [
   { to: '/', label: 'Dashboard', icon: LayoutDashboard, end: true },
   { to: '/news', label: 'Microsoft News', icon: Newspaper },
   { to: '/security', label: 'Security & Vulnerabilities', icon: ShieldAlert },
+  { to: '/cyberattacks', label: 'Cyberattacks', icon: Crosshair },
   { to: '/products', label: 'Monitored Products', icon: Boxes },
   { to: '/sources', label: 'Sources', icon: Rss },
   { to: '/collection', label: 'Collection History', icon: History },

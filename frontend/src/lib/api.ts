@@ -112,7 +112,8 @@ export interface Source {
   id: number
   key: string
   name: string
-  kind: 'rss' | 'learn_whatsnew'
+  kind: 'rss' | 'learn_whatsnew' | 'hibp' | 'ransomware_live'
+  section: 'news' | 'incidents'
   url: string
   enabled: boolean
   default_categories: string[]
@@ -172,6 +173,7 @@ export interface Dashboard {
     published_at: string | null
     categories: string[]
   }[]
+  incidents: { last_7d: number; ransomware_7d: number; dach_7d: number; latest: Incident[] }
   collection: {
     last_success: CollectionRun | null
     last_run: CollectionRun | null
@@ -265,4 +267,44 @@ export interface Product {
   seeded: boolean
   updated_at: string
   match_counts: Partial<Record<Confidence, number>>
+}
+
+// ---- cyberattacks ------------------------------------------------------------------------------
+export type IncidentKind = 'breach' | 'ransomware' | 'attack'
+export type IncidentVerification = 'verified' | 'claimed' | 'reported' | 'unverified'
+
+export interface Incident {
+  id: number
+  kind: IncidentKind
+  verification: IncidentVerification
+  organisation: string | null
+  domain: string | null
+  title: string
+  summary: string
+  url: string
+  occurred_at: string | null
+  disclosed_at: string
+  country: string | null
+  sector: string | null
+  threat_actor: string | null
+  records_affected: number | null
+  data_classes: string[]
+  tags: string[]
+  source_key: string
+  source_name: string
+}
+
+export interface IncidentPage {
+  items: Incident[]
+  total: number
+  page: number
+  page_size: number
+}
+
+export interface IncidentFacets {
+  kinds: { key: string; count: number }[]
+  verification: { key: string; count: number }[]
+  countries: { key: string; count: number }[]
+  sectors: { key: string; count: number }[]
+  actors: { key: string; count: number }[]
 }

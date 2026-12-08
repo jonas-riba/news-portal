@@ -48,3 +48,53 @@ sources:
     url: https://learn.microsoft.com/en-us/intune/whats-new
     default_categories: [intune]
     fetch_config: {max_age_days: 365}
+
+  # --- Cyberattack overview (section: incidents) — verified 2026-12-08 -------------------------
+  - key: hibp-breaches
+    name: Have I Been Pwned — breach catalog
+    kind: hibp
+    section: incidents
+    url: https://haveibeenpwned.com/api/v3/breaches
+    fetch_config: {max_age_days: 365}
+
+  - key: ransomware-live
+    name: ransomware.live — leak-site claims (unverified)
+    kind: ransomware_live
+    section: incidents
+    url: https://api.ransomware.live/v2/recentvictims
+    fetch_config: {max_age_days: 120}
+
+  - key: bleepingcomputer
+    name: BleepingComputer
+    kind: rss
+    section: incidents
+    url: https://www.bleepingcomputer.com/feed/
+    fetch_config: {max_age_days: 120}
+
+  - key: the-record
+    name: The Record (Recorded Future News)
+    kind: rss
+    section: incidents
+    url: https://therecord.media/feed
+    fetch_config: {max_age_days: 120}
+
+  - key: databreaches-net
+    name: DataBreaches.net
+    kind: rss
+    section: incidents
+    url: https://databreaches.net/feed/
+    fetch_config: {max_age_days: 120}
+
+  - key: securityweek
+    name: SecurityWeek
+    kind: rss
+    section: incidents
+    url: https://www.securityweek.com/feed/
+    fetch_config: {max_age_days: 120}
+
+  - key: thehackernews
+    name: The Hacker News
+    kind: rss
+    section: incidents
+    url: https://feeds.feedburner.com/TheHackersNews
+    fetch_config: {max_age_days: 120}

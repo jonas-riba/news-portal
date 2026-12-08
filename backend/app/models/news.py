@@ -11,7 +11,8 @@ from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.models.base import Base
 
-SOURCE_KINDS = ("rss", "learn_whatsnew")
+SOURCE_KINDS = ("rss", "learn_whatsnew", "hibp", "ransomware_live")
+SOURCE_SECTIONS = ("news", "incidents")
 IMPORTANCE_LEVELS = ("low", "normal", "high", "critical")
 
 
@@ -22,6 +23,8 @@ class Source(Base):
     key: Mapped[str] = mapped_column(String(64), unique=True)
     name: Mapped[str] = mapped_column(String(200))
     kind: Mapped[str] = mapped_column(String(32))
+    # Which part of the portal the source feeds: Microsoft news or the cyberattack overview.
+    section: Mapped[str] = mapped_column(String(16), default="news", server_default="news", index=True)
     url: Mapped[str] = mapped_column(String(1000))
     enabled: Mapped[bool] = mapped_column(Boolean, default=True, server_default=text("true"))
     # Categories every item of this source belongs to (e.g. the Intune blog → intune).

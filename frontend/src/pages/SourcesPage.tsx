@@ -9,25 +9,33 @@ import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/compone
 import { ApiError, api, type Source } from '@/lib/api'
 import { formatDateTime, relativeTime } from '@/lib/utils'
 
-const KIND_LABEL: Record<Source['kind'], string> = { rss: 'RSS / Atom', learn_whatsnew: "Learn “What's new” page" }
+const KIND_LABEL: Record<Source['kind'], string> = {
+  rss: 'RSS / Atom',
+  learn_whatsnew: "Learn “What's new” page",
+  hibp: 'Have I Been Pwned API',
+  ransomware_live: 'ransomware.live API',
+}
+const SECTION_LABEL: Record<Source['section'], string> = { news: 'Microsoft News', incidents: 'Cyberattacks' }
 
 interface FormState {
   key: string
   name: string
   kind: Source['kind']
+  section: Source['section']
   url: string
   categories: string[]
   maxAge: string
   skipPrefixes: string
 }
 
-const EMPTY: FormState = { key: '', name: '', kind: 'rss', url: '', categories: [], maxAge: '365', skipPrefixes: '' }
+const EMPTY: FormState = { key: '', name: '', kind: 'rss', section: 'news', url: '', categories: [], maxAge: '365', skipPrefixes: '' }
 
 function toForm(s: Source): FormState {
   return {
     key: s.key,
     name: s.name,
     kind: s.kind,
+    section: s.section,
     url: s.url,
     categories: s.default_categories,
     maxAge: s.fetch_config.max_age_days ? String(s.fetch_config.max_age_days) : '',
@@ -50,7 +58,7 @@ function SourceDialog({ source, open, onOpenChange }: { source: Source | null; o
       const body = { name: form.name, url: form.url, default_categories: form.categories, fetch_config }
       return source
         ? api<Source>(`/api/sources/${source.id}`, { method: 'PATCH', json: body })
-        : api<Source>('/api/sources', { json: { ...body, key: form.key, kind: form.kind } })
+        : api<Source>('/api/sources', { json: { ...body, key: form.key, kind: form.kind, section: form.section } })
     },
     onSuccess: () => {
       void qc.invalidateQueries({ queryKey: ['sources'] })
@@ -85,7 +93,14 @@ function SourceDialog({ source, open, onOpenChange }: { source: Source | null; o
                 <Label htmlFor="src-kind">Type</Label>
                 <Select id="src-kind" value={form.kind} onChange={f('kind')}>
                   <option value="rss">{KIND_LABEL.rss}</option>
-                  <option value="learn_whatsnew">{KIND_LABEL.learn_whatsnew}</option>
+                  {form.section === 'news' && <option value="learn_whatsnew">{KIND_LABEL.learn_whatsnew}</option>}
+                </Select>
+              </div>
+              <div className="col-span-2 grid gap-2">
+                <Label htmlFor="src-section">Feeds into</Label>
+                <Select id="src-section" value={form.section} onChange={(e) => setForm({ ...form, section: e.target.value as Source['section'], kind: 'rss' })}>
+                  <option value="news">{SECTION_LABEL.news}</option>
+                  <option value="incidents">{SECTION_LABEL.incidents} (only incident articles are kept)</option>
                 </Select>
               </div>
             </div>
@@ -177,6 +192,7 @@ export function SourcesPage() {
                 <div className="flex flex-wrap items-center gap-2">
                   <span className="font-medium">{s.name}</span>
                   <Badge variant="outline">{KIND_LABEL[s.kind]}</Badge>
+                  <Badge variant="outline">{SECTION_LABEL[s.section]}</Badge>
                   {!s.enabled && <Badge variant="outline">disabled</Badge>}
                   {s.last_error ? <Badge variant="destructive">error</Badge> : s.last_success_at ? <Badge variant="success">ok</Badge> : <Badge variant="outline">not collected yet</Badge>}
                 </div>
@@ -202,7 +218,7 @@ export function SourcesPage() {
               </div>
             </div>
             <div className="flex flex-wrap gap-x-5 gap-y-1 text-xs text-muted-foreground">
-              <span>{s.article_count} articles</span>
+              {s.section === 'news' && <span>{s.article_count} articles</span>}
               <span>Last success: {s.last_success_at ? `${relativeTime(s.last_success_at)}` : '—'}</span>
               {s.last_item_count != null && <span>Last fetch: {s.last_item_count} items</span>}
               <span>Categories: {s.default_categories.map((c) => CATEGORY_LABELS[c] ?? c).join(', ') || 'from content'}</span>

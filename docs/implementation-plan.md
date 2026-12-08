@@ -11,6 +11,7 @@
 | M5 Vulnerability sources | ✅ done — MSRC CVRF, NVD API 2.0 (per CPE, incremental), CISA KEV, merge per CVE, change history |
 | M6 Inventory & matching | ✅ done — editable inventory (15 seeded products), confirmed / potential / unconfirmed with reasons, Security page |
 | M7 Scheduler & history | ✅ done — daily 06:00 Europe/Zurich run (news + vulnerabilities + matching), manual queue, no-overlap lock, interrupted-run recovery, one catch-up run after a missed schedule, history UI |
+| Extra: Cyberattacks | ✅ done — HIBP breaches (verified), ransomware.live claims (marked unverified), 5 security newsrooms filtered to incident reports; filters incl. DACH, dashboard card |
 | M8 Deployment & backups | ⚙️ Coolify + standalone guides done; backup/restore scripts open |
 | M9 Hardening | open |
 

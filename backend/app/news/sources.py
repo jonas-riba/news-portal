@@ -13,7 +13,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.models import AppSetting, Source
-from app.models.news import SOURCE_KINDS
+from app.models.news import SOURCE_KINDS, SOURCE_SECTIONS
 from app.news.categorize import CATEGORIES
 
 log = logging.getLogger(__name__)
@@ -21,11 +21,19 @@ SEEDED_KEYS_SETTING = "seed.sources.applied"
 KEY_RE = re.compile(r"^[a-z0-9][a-z0-9-]{1,62}$")
 
 
-def validate_source(key: str, kind: str, url: str, default_categories: list[str], fetch_config: dict[str, Any]) -> None:
+def validate_source(
+    key: str, kind: str, url: str, default_categories: list[str], fetch_config: dict[str, Any], section: str = "news"
+) -> None:
     if not KEY_RE.match(key):
         raise ValueError("Key must be 2–63 characters: lowercase letters, digits and hyphens.")
     if kind not in SOURCE_KINDS:
         raise ValueError(f"Kind must be one of: {', '.join(SOURCE_KINDS)}.")
+    if section not in SOURCE_SECTIONS:
+        raise ValueError(f"Section must be one of: {', '.join(SOURCE_SECTIONS)}.")
+    if section == "news" and kind not in ("rss", "learn_whatsnew"):
+        raise ValueError("News sources must be RSS feeds or Learn “What's new” pages.")
+    if section == "incidents" and kind not in ("rss", "hibp", "ransomware_live"):
+        raise ValueError("Cyberattack sources must be RSS feeds, Have I Been Pwned or ransomware.live.")
     parts = urlsplit(url)
     if parts.scheme != "https" or not parts.netloc:
         raise ValueError("URL must be an absolute https:// URL.")
@@ -67,13 +75,15 @@ def seed_sources(db: Session, path: Path | None = None) -> list[str]:
             continue
         cats = list(entry.get("default_categories") or [])
         cfg = dict(entry.get("fetch_config") or {})
-        validate_source(key, entry["kind"], entry["url"], cats, cfg)
+        section = entry.get("section", "news")
+        validate_source(key, entry["kind"], entry["url"], cats, cfg, section)
         if key not in existing:
             db.add(
                 Source(
                     key=key,
                     name=entry["name"],
                     kind=entry["kind"],
+                    section=section,
                     url=entry["url"],
                     default_categories=cats,
                     fetch_config=cfg,

@@ -157,6 +157,7 @@ def facets(_: CurrentUser, db: DbDep) -> dict[str, object]:
     sources = db.execute(
         select(Source.key, Source.name, func.count(Article.id))
         .outerjoin(Article, Article.source_id == Source.id)
+        .where(Source.section == "news")
         .group_by(Source.key, Source.name)
         .order_by(Source.name)
     ).all()

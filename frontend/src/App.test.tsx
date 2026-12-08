@@ -54,6 +54,20 @@ const DASHBOARD = {
       categories: ['intune'],
     },
   ],
+  incidents: {
+    last_7d: 12,
+    ransomware_7d: 7,
+    dach_7d: 2,
+    latest: [
+      {
+        id: 1, kind: 'ransomware', verification: 'claimed', organisation: 'SAATI Deutschland GmbH', domain: 'saati.com',
+        title: 'SAATI Deutschland GmbH — claimed by the payload ransomware group', summary: 'German manufacturer.',
+        url: 'https://www.ransomware.live/id/x', occurred_at: null, disclosed_at: '2026-12-08T06:45:00Z', country: 'DE',
+        sector: 'Manufacturing', threat_actor: 'payload', records_affected: null, data_classes: [], tags: [],
+        source_key: 'ransomware-live', source_name: 'ransomware.live',
+      },
+    ],
+  },
   collection: {
     last_success: { id: 2, status: 'succeeded', finished_at: new Date().toISOString() },
     last_run: { id: 2, status: 'succeeded', error_summary: null },
@@ -123,6 +137,9 @@ describe('App', () => {
     expect(within(section).getByText('+3 unconfirmed · review')).toBeInTheDocument()
     expect(screen.getByText('CVE-2026-1000')).toBeInTheDocument()
     expect(screen.getByText('CISA due 2026-12-26')).toBeInTheDocument()
+    expect(screen.getByText('SAATI Deutschland GmbH')).toBeInTheDocument()
+    expect(screen.getByText('Claimed by attackers — unverified')).toBeInTheDocument()
+    expect(screen.getByText('2 in CH/DE/AT')).toBeInTheDocument()
   })
 
   it('lists news and toggles a bookmark with the CSRF token', async () => {

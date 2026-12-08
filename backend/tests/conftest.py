@@ -78,6 +78,7 @@ TABLES = [
     "vulnerability_matches",
     "products",
     "collector_state",
+    "incidents",
 ]
 
 

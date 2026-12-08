@@ -22,6 +22,7 @@ class SourceOut(BaseModel):
     key: str
     name: str
     kind: str
+    section: str
     url: str
     enabled: bool
     default_categories: list[str]
@@ -38,6 +39,7 @@ class SourceIn(BaseModel):
     key: str = Field(min_length=2, max_length=63)
     name: str = Field(min_length=1, max_length=200)
     kind: str
+    section: str = "news"
     url: str = Field(max_length=1000)
     enabled: bool = True
     default_categories: list[str] = []
@@ -58,6 +60,7 @@ def _out(s: Source, count: int) -> SourceOut:
         key=s.key,
         name=s.name,
         kind=s.kind,
+        section=s.section,
         url=s.url,
         enabled=s.enabled,
         default_categories=list(s.default_categories or []),
@@ -84,7 +87,7 @@ def list_sources(_: CurrentUser, db: DbDep) -> list[SourceOut]:
 @router.post("", response_model=SourceOut, status_code=status.HTTP_201_CREATED)
 def create_source(body: SourceIn, _: CurrentUser, db: DbDep) -> SourceOut:
     try:
-        validate_source(body.key, body.kind, body.url, body.default_categories, body.fetch_config)
+        validate_source(body.key, body.kind, body.url, body.default_categories, body.fetch_config, body.section)
     except ValueError as e:
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, str(e)) from None
     s = Source(**body.model_dump())
@@ -109,7 +112,7 @@ def update_source(source_id: int, body: SourcePatch, _: CurrentUser, db: DbDep) 
         "fetch_config": data.get("fetch_config", dict(s.fetch_config or {})),
     }
     try:
-        validate_source(s.key, s.kind, merged["url"], merged["default_categories"], merged["fetch_config"])
+        validate_source(s.key, s.kind, merged["url"], merged["default_categories"], merged["fetch_config"], s.section)
     except ValueError as e:
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, str(e)) from None
     if "url" in data and data["url"] != s.url:

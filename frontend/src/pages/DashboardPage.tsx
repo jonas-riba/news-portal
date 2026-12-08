@@ -2,6 +2,7 @@ import { useQuery } from '@tanstack/react-query'
 import { AlertTriangle, Bell, CalendarClock, CheckCircle2, Cpu, Newspaper, ShieldAlert, Siren, Skull } from 'lucide-react'
 import { Link } from 'react-router'
 import { CategoryBadges, ImportanceBadge, PageHeader, RunNowButton, RunStatusBadge, StatCard } from '@/components/common'
+import { IncidentCard } from '@/components/incident'
 import { SeverityBadge } from '@/components/vuln'
 import { Alert, Badge, Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { api, type Dashboard } from '@/lib/api'
@@ -93,6 +94,36 @@ export function DashboardPage() {
                 </li>
               ))}
             </ul>
+          </CardContent>
+        </Card>
+      )}
+
+      {d && (
+        <Card>
+          <CardHeader className="flex-row flex-wrap items-baseline justify-between gap-2">
+            <CardTitle>Latest cyberattacks</CardTitle>
+            <span className="text-xs text-muted-foreground">
+              Last 7 days: {d.incidents.last_7d} entries · {d.incidents.ransomware_7d} ransomware claims ·{' '}
+              <Link className="text-primary hover:underline" to="/cyberattacks?dach=true">
+                {d.incidents.dach_7d} in CH/DE/AT
+              </Link>
+            </span>
+          </CardHeader>
+          <CardContent>
+            {d.incidents.latest.length === 0 ? (
+              <p className="text-sm text-muted-foreground">Nothing collected yet.</p>
+            ) : (
+              <ul className="divide-y">
+                {d.incidents.latest.map((i) => (
+                  <li key={i.id} className="py-3 first:pt-0 last:pb-0">
+                    <IncidentCard i={i} />
+                  </li>
+                ))}
+              </ul>
+            )}
+            <Link to="/cyberattacks" className="mt-3 inline-block text-sm text-primary hover:underline">
+              All cyberattacks →
+            </Link>
           </CardContent>
         </Card>
       )}

@@ -86,12 +86,14 @@ def test_max_age_and_out_of_scope_tags_are_skipped(db):
 
 def test_seed_sources_once(db):
     added = seed_sources(db, ROOT / "config" / "sources.yaml")
-    assert set(added) == {"intune-blog", "teams-blog", "security-blog", "m365-roadmap", "intune-whats-new"}
+    assert {"intune-blog", "teams-blog", "security-blog", "m365-roadmap", "intune-whats-new"} <= set(added)
+    assert {"hibp-breaches", "ransomware-live", "bleepingcomputer"} <= set(added)
+    assert db.scalar(select(Source).where(Source.key == "hibp-breaches")).section == "incidents"
     roadmap = db.scalar(select(Source).where(Source.key == "m365-roadmap"))
     db.delete(roadmap)
     db.commit()
     assert seed_sources(db, ROOT / "config" / "sources.yaml") == []  # deleted seeds stay deleted
-    assert len(db.get(AppSetting, SEEDED_KEYS_SETTING).value) == 5
+    assert len(db.get(AppSetting, SEEDED_KEYS_SETTING).value) == len(added)
 
 
 # --- runs --------------------------------------------------------------------------------------

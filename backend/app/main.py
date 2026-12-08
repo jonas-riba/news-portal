@@ -11,7 +11,17 @@ from starlette.middleware.base import BaseHTTPMiddleware, RequestResponseEndpoin
 from starlette.responses import Response
 
 from app import __version__
-from app.api.routes import auth, collection, dashboard, news, products, sources, system, vulnerabilities
+from app.api.routes import (
+    auth,
+    collection,
+    dashboard,
+    incidents,
+    news,
+    products,
+    sources,
+    system,
+    vulnerabilities,
+)
 from app.config import Settings, get_settings
 from app.logging_setup import configure_logging
 
@@ -83,5 +93,6 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(collection.router)
     app.include_router(vulnerabilities.router)
     app.include_router(products.router)
+    app.include_router(incidents.router)
     _mount_spa(app, settings.static_dir)
     return app
