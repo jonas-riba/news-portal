@@ -7,6 +7,8 @@
 # fetch_config:
 #   max_age_days       — ignore items published earlier than this (limits the first import)
 #   skip_tag_prefixes  — skip items whose product tags ALL start with one of these (out of scope)
+#   skip_title_prefixes — skip items whose title starts with one of these (adverts)
+#   only_matching      — general sources: keep only Microsoft items that match a portal category
 #
 # All URLs verified on 2026-12-07.
 
@@ -48,6 +50,30 @@ sources:
     url: https://learn.microsoft.com/en-us/intune/whats-new
     default_categories: [intune]
     fetch_config: {max_age_days: 365}
+
+  # --- General tech / security news — verified 2026-12-08 ---------------------------------------
+  # only_matching: keep only items that fall into one of the portal's categories AND name a Microsoft
+  # product (see app/news/categorize.py:in_scope). Everything else in these feeds is ignored.
+  - key: heise
+    name: heise online (Microsoft topics)
+    kind: rss
+    url: https://www.heise.de/rss/heise-atom.xml
+    default_categories: []
+    fetch_config: {max_age_days: 60, only_matching: true, skip_title_prefixes: ["heise-Angebot"]}
+
+  - key: bleepingcomputer-news
+    name: BleepingComputer (Microsoft topics)
+    kind: rss
+    url: https://www.bleepingcomputer.com/feed/
+    default_categories: []
+    fetch_config: {max_age_days: 60, only_matching: true}
+
+  - key: wired
+    name: WIRED (Microsoft topics)
+    kind: rss
+    url: https://www.wired.com/feed/rss
+    default_categories: []
+    fetch_config: {max_age_days: 60, only_matching: true}
 
   # --- Cyberattack overview (section: incidents) — verified 2026-12-08 -------------------------
   - key: hibp-breaches

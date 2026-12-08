@@ -111,6 +111,14 @@ PostgreSQL is pinned to **17**: a major-version upgrade requires a dump/restore 
   *unconfirmed* = name/alias in the advisory text only (last 365 days). Known, patched versions produce
   no match. Every match stores the reasons shown in the UI.
 
+### D13 — General news sources filtered to Microsoft topics
+heise online, BleepingComputer and WIRED are news sources with `fetch_config.only_matching: true`: an item
+is kept only if it falls into one of the portal's categories **and** names a Microsoft product (in the
+title, or in the text when a category matched the title — `app/news/categorize.py:in_scope`). Generic
+terms such as "ransomware", "AI agents" or "exchange" alone do not qualify. German terms for heise are
+part of the rules. `skip_title_prefixes` drops adverts ("heise-Angebot"). IntuneFans was requested too
+but offers no feed or public API (client-rendered app); it is not scraped.
+
 ### D12 — Cyberattack overview (extra section)
 - Sources have a `section` (`news` | `incidents`). Incident sources never appear in Microsoft News.
 - **Have I Been Pwned** `/api/v3/breaches` (public, no key): breaches added within `max_age_days`;

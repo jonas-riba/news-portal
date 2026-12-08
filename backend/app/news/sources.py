@@ -45,9 +45,12 @@ def validate_source(
     max_age = fetch_config.get("max_age_days")
     if max_age is not None and (not isinstance(max_age, int) or max_age < 1):
         raise ValueError("max_age_days must be a positive integer.")
-    prefixes = fetch_config.get("skip_tag_prefixes")
-    if prefixes is not None and (not isinstance(prefixes, list) or not all(isinstance(p, str) for p in prefixes)):
-        raise ValueError("skip_tag_prefixes must be a list of strings.")
+    for name in ("skip_tag_prefixes", "skip_title_prefixes"):
+        prefixes = fetch_config.get(name)
+        if prefixes is not None and (not isinstance(prefixes, list) or not all(isinstance(p, str) for p in prefixes)):
+            raise ValueError(f"{name} must be a list of strings.")
+    if not isinstance(fetch_config.get("only_matching", False), bool):
+        raise ValueError("only_matching must be true or false.")
 
 
 def default_seed_file() -> Path:

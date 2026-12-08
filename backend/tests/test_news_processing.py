@@ -1,12 +1,14 @@
 """Text processing, categorisation and parsers (against trimmed real responses from 2026-12-07)."""
 
+from datetime import UTC, datetime
 from pathlib import Path
 
 import pytest
+from sqlalchemy import select
 
 from app.collectors.learn_whatsnew import parse_whatsnew
 from app.collectors.rss import parse_feed
-from app.news.categorize import classify
+from app.news.categorize import classify, in_scope
 from app.news.text import canonical_url, html_to_text, normalize_title, summarize
 
 FIX = Path(__file__).parent / "fixtures"
@@ -124,3 +126,67 @@ def test_invalid_feed_is_an_error():
 
     with pytest.raises(FetchError):
         parse_feed(b"<html>not a feed</html>")
+
+
+# --- general sources with only_matching (real headlines from 2026-12-08) ---------------------------
+
+
+def _scope(title: str, text: str = "") -> bool:
+    return in_scope(title, text, classify(title, text, [], []))
+
+
+def test_general_sources_keep_microsoft_topics_only():
+    keep = [
+        "Microsoft Exchange: Jetzt handeln! Angreifer nutzen Zero-Day-Lücke",
+        "CISA warns of Microsoft Azure vulnerability exploited in attacks",
+        "Hackers flood GitHub with fake Windows apps to spread infostealers",
+        "Identitäten in Entra ID mit Conditional Access Policies schützen",
+        "New Intune settings catalog options for macOS",
+    ]
+    drop = [
+        "SAP-Patchday: Sieben kritische Sicherheitslücken behandelt",
+        "Android-Patchday: Kritische Lücke – Angriff über gekoppelte Geräte möglich",
+        "Nvidia: Ransomware-Gang will Geschäftsgeheimnisse abgezogen haben",
+        "TeamViewer urges customers to patch max severity RCE chain",
+        "Crypto exchange loses $40 million to hackers",
+        "The best AI agents for your small business",
+        "Tesla Autopilot under investigation again",
+        "IT-Teams kämpfen mit Fachkräftemangel",
+    ]
+    assert [t for t in keep if not _scope(t)] == []
+    assert [t for t in drop if _scope(t)] == []
+
+
+def test_microsoft_named_only_in_body_needs_a_category_in_the_title():
+    assert _scope("Hackers exploit zero-day in attacks", "The flaw affects Microsoft SharePoint Server.")
+    assert not _scope("A week in review", "Also: Microsoft earnings and ransomware news.")
+
+
+def test_only_matching_and_title_prefixes_in_ingest(db):
+    from app.collectors.base import CollectedItem
+    from app.models import Article, Source
+    from app.news.ingest import ingest_items
+
+    src = Source(
+        key="heise",
+        name="heise",
+        kind="rss",
+        url="https://www.heise.de/rss/heise-atom.xml",
+        fetch_config={"only_matching": True, "skip_title_prefixes": ["heise-Angebot"]},
+    )
+    db.add(src)
+    db.commit()
+    now = datetime(2026, 12, 8, tzinfo=UTC)
+    titles = [
+        "Microsoft Exchange: Jetzt handeln! Angreifer nutzen Zero-Day-Lücke",
+        "SAP-Patchday: Sieben kritische Sicherheitslücken behandelt",
+        "heise-Angebot: iX-Workshop: Windows Server absichern und härten",
+    ]
+    items = [
+        CollectedItem(external_id=str(i), title=t, url=f"https://www.heise.de/{i}", published_at=now)
+        for i, t in enumerate(titles)
+    ]
+    counts = ingest_items(db, src, items, now=now)
+    db.commit()
+    assert counts.new == 1 and counts.skipped == 2
+    assert db.scalars(select(Article.title)).all() == [titles[0]]

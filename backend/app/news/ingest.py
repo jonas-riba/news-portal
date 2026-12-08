@@ -12,7 +12,7 @@ from sqlalchemy.orm import Session
 from app.collectors.base import CollectedItem
 from app.models import Article, Source
 from app.models.base import utcnow
-from app.news.categorize import classify
+from app.news.categorize import classify, in_scope
 from app.news.text import canonical_url, content_hash, html_to_text, is_web_url, normalize_title, summarize
 
 log = logging.getLogger(__name__)
@@ -34,6 +34,9 @@ def _skip(item: CollectedItem, source: Source, now: datetime) -> bool:
     max_age = cfg.get("max_age_days")
     if max_age and item.published_at and item.published_at < now - timedelta(days=int(max_age)):
         return True
+    title_prefixes = tuple(cfg.get("skip_title_prefixes") or ())
+    if title_prefixes and item.title.strip().startswith(title_prefixes):
+        return True  # e.g. heise's "heise-Angebot:" course adverts
     prefixes = tuple(cfg.get("skip_tag_prefixes") or ())
     # Skip only when *every* product tag is out of scope — mixed items are kept.
     if prefixes:
@@ -73,6 +76,7 @@ def _note_duplicate(existing: Article, source: Source, url: str) -> None:
 def ingest_items(db: Session, source: Source, items: list[CollectedItem], now: datetime | None = None) -> IngestCounts:
     now = now or utcnow()
     counts = IngestCounts()
+    only_matching = bool((source.fetch_config or {}).get("only_matching"))
     keep_fragment = source.kind == "learn_whatsnew"  # the anchor identifies the item on the page
     batch_urls: set[str] = set()
     existing_by_ext = {
@@ -91,6 +95,9 @@ def ingest_items(db: Session, source: Source, items: list[CollectedItem], now: d
             continue
         batch_urls.add(canon)
         cls = classify(item.title, text, item.tags, list(source.default_categories or []))
+        if only_matching and not in_scope(item.title, text, cls):
+            counts.skipped += 1
+            continue
         digest = content_hash(item.title, text, "|".join(sorted(item.tags)))
         fields = {
             "title": item.title[:1000],

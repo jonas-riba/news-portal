@@ -26,9 +26,10 @@ interface FormState {
   categories: string[]
   maxAge: string
   skipPrefixes: string
+  onlyMatching: boolean
 }
 
-const EMPTY: FormState = { key: '', name: '', kind: 'rss', section: 'news', url: '', categories: [], maxAge: '365', skipPrefixes: '' }
+const EMPTY: FormState = { key: '', name: '', kind: 'rss', section: 'news', url: '', categories: [], maxAge: '365', skipPrefixes: '', onlyMatching: false }
 
 function toForm(s: Source): FormState {
   return {
@@ -40,6 +41,7 @@ function toForm(s: Source): FormState {
     categories: s.default_categories,
     maxAge: s.fetch_config.max_age_days ? String(s.fetch_config.max_age_days) : '',
     skipPrefixes: ((s.fetch_config.skip_tag_prefixes as string[] | undefined) ?? []).join(', '),
+    onlyMatching: s.fetch_config.only_matching === true,
   }
 }
 
@@ -55,6 +57,8 @@ function SourceDialog({ source, open, onOpenChange }: { source: Source | null; o
       const prefixes = form.skipPrefixes.split(',').map((p) => p.trim()).filter(Boolean)
       if (prefixes.length) fetch_config.skip_tag_prefixes = prefixes
       else delete fetch_config.skip_tag_prefixes
+      if (form.onlyMatching) fetch_config.only_matching = true
+      else delete fetch_config.only_matching
       const body = { name: form.name, url: form.url, default_categories: form.categories, fetch_config }
       return source
         ? api<Source>(`/api/sources/${source.id}`, { method: 'PATCH', json: body })
@@ -144,6 +148,20 @@ function SourceDialog({ source, open, onOpenChange }: { source: Source | null; o
               <Input id="src-skip" placeholder="Dynamics 365, Power Apps" value={form.skipPrefixes} onChange={f('skipPrefixes')} />
             </div>
           </div>
+          {form.section === 'news' && (
+            <label className="flex items-start gap-2 text-sm">
+              <input
+                type="checkbox"
+                className="mt-0.5 size-4 accent-primary"
+                checked={form.onlyMatching}
+                onChange={(e) => setForm({ ...form, onlyMatching: e.target.checked })}
+              />
+              <span>
+                Only keep Microsoft topics that match a category
+                <span className="block text-xs text-muted-foreground">For general tech or security sites (heise, WIRED, …): everything else in the feed is ignored.</span>
+              </span>
+            </label>
+          )}
           <Button type="submit" disabled={save.isPending}>
             {save.isPending ? 'Saving…' : 'Save'}
           </Button>
@@ -193,6 +211,7 @@ export function SourcesPage() {
                   <span className="font-medium">{s.name}</span>
                   <Badge variant="outline">{KIND_LABEL[s.kind]}</Badge>
                   <Badge variant="outline">{SECTION_LABEL[s.section]}</Badge>
+                  {s.fetch_config.only_matching === true && <Badge variant="outline">Microsoft topics only</Badge>}
                   {!s.enabled && <Badge variant="outline">disabled</Badge>}
                   {s.last_error ? <Badge variant="destructive">error</Badge> : s.last_success_at ? <Badge variant="success">ok</Badge> : <Badge variant="outline">not collected yet</Badge>}
                 </div>

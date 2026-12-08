@@ -91,6 +91,9 @@ RULES: dict[str, re.Pattern[str]] = {
         r"bitlocker",
         r"windows hello",
         r"windows client",
+        # German (heise.de)
+        r"(?:unter|für) windows",
+        r"windows-updates?",
     ),
     "exchange": _rx(r"exchange online", r"exchange server", r"outlook", r"exchange"),
     "entra": _rx(
@@ -113,7 +116,13 @@ RULES: dict[str, re.Pattern[str]] = {
         r"phishing",
         r"threat actors?",
         r"malware",
+        r"infostealers?",
         r"exploit(?:ed|s)?",
+        # German (heise.de)
+        r"sicherheitslücken?",
+        r"schwachstellen?",
+        r"sicherheitsupdates?",
+        r"angreifer",
     ),
     "edge": _rx(r"microsoft edge", r"edge for business", r"edge browser"),
     "copilot": _rx(r"copilot", r"agents? 365", r"AI agents?"),
@@ -121,7 +130,14 @@ RULES: dict[str, re.Pattern[str]] = {
 }
 
 # Product name "Teams" (capitalised, not "IT teams" / "security teams").
-_TEAMS_PRODUCT = re.compile(r"(?<!IT )(?<!security )(?<!SOC )\bTeams\b")
+_TEAMS_PRODUCT = re.compile(r"(?<!IT )(?<!IT-)(?<!security )(?<!SOC )\bTeams\b")
+
+# Microsoft context, case-sensitive on purpose ("Windows" the product, not "windows"; "Windows Autopilot",
+# not Tesla's). General tech/security sources only keep items that name a Microsoft product.
+_MICROSOFT = re.compile(
+    r"\b(?:Microsoft|MSRC|Windows|Intune|Azure|Entra|SharePoint|OneDrive|Outlook|Exchange Online|Exchange Server"
+    r"|Office 365|M365|Copilot|Defender for|Purview|Autopatch|BitLocker|Hyper-V|Teams Phone|Patch Tuesday)\b"
+)
 
 # M365 Roadmap product tags → categories (exact, structured evidence).
 ROADMAP_TAGS: dict[str, str] = {
@@ -278,3 +294,17 @@ def classify(title: str, text: str, tags: list[str], default_categories: list[st
     else:
         importance = "low"
     return Classification(categories, round(confidence, 2), score, importance, reasons)
+
+
+def in_scope(title: str, text: str, cls: Classification) -> bool:
+    """Filter for general tech/security sources (fetch_config.only_matching, e.g. heise, Wired).
+
+    Keep an item only if it falls into one of the portal's categories AND is about Microsoft: a
+    Microsoft product named in the title, or named in the text while a category matched the title.
+    Generic words ("ransomware", "AI agents", "MFA", "exchange") alone are not enough.
+    """
+    if cls.categories == ["uncategorised"]:
+        return False
+    if _MICROSOFT.search(title) or _TEAMS_PRODUCT.search(title):
+        return True
+    return cls.confidence >= 0.7 and bool(_MICROSOFT.search(text[:3000]))
