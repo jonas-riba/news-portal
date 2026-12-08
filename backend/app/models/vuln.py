@@ -136,3 +136,23 @@ class CollectorState(Base):
     updated_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now(), onupdate=func.now()
     )
+
+
+TRIAGE_STATUSES = ("in_progress", "patched", "not_affected", "risk_accepted")  # no row = "open"
+
+
+class VulnerabilityTriage(Base):
+    """The administrator's decision per CVE. Kept separately from matches (which are recomputed)."""
+
+    __tablename__ = "vulnerability_triage"
+
+    vulnerability_id: Mapped[int] = mapped_column(
+        ForeignKey("vulnerabilities.id", ondelete="CASCADE"), primary_key=True
+    )
+    status: Mapped[str] = mapped_column(String(16), index=True)
+    note: Mapped[str] = mapped_column(Text, default="", server_default="")
+    # State when the decision was made: {"is_kev", "exploited", "severity", "product_ids"} — used to
+    # reopen a decision automatically when the situation gets worse.
+    snapshot: Mapped[dict[str, Any]] = mapped_column(JSONB, default=dict)
+    updated_by: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"))
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())

@@ -32,6 +32,7 @@ from app.vulns.matching import rematch
 from app.vulns.msrc import collect_msrc
 from app.vulns.nvd import collect_nvd, enrich_kev
 from app.vulns.store import UpsertCounts
+from app.vulns.triage import reopen_on_escalation
 
 log = logging.getLogger(__name__)
 
@@ -287,7 +288,14 @@ def execute_run(run_id: int, fetcher_factory: Callable[..., Fetcher] = Fetcher) 
                 _vuln_step(
                     db, run, "nvd-kev", lambda: enrich_kev(db, nvd_fetcher, api_key=api_key), vuln_failures, vuln_stats
                 )
-            _vuln_step(db, run, "matching", lambda: rematch(db), vuln_failures, vuln_stats)
+            _vuln_step(
+                db,
+                run,
+                "matching",
+                lambda: {**rematch(db), **reopen_on_escalation(db)},
+                vuln_failures,
+                vuln_stats,
+            )
 
             failed_news = totals["failed_sources"]
             failed_incidents = incident_totals["failed_sources"]

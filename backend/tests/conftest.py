@@ -79,6 +79,7 @@ TABLES = [
     "products",
     "collector_state",
     "incidents",
+    "vulnerability_triage",
 ]
 
 

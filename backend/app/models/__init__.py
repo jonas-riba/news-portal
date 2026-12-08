@@ -13,6 +13,7 @@ from app.models.vuln import (
     VulnerabilityAffected,
     VulnerabilityHistory,
     VulnerabilityMatch,
+    VulnerabilityTriage,
 )
 
 __all__ = [
@@ -34,5 +35,6 @@ __all__ = [
     "VulnerabilityAffected",
     "VulnerabilityHistory",
     "VulnerabilityMatch",
+    "VulnerabilityTriage",
     "WorkerHeartbeat",
 ]

@@ -72,7 +72,17 @@ export function DashboardPage() {
         />
       </section>
       <p className="-mt-3 text-xs text-muted-foreground">
-        Vulnerability counts include only CVEs matched to your monitored products as confirmed or potential.
+        Vulnerability counts include only CVEs matched to your monitored products as confirmed or potential;
+        CVEs you marked as patched, not affected or risk accepted are not counted.
+        {vu && vu.in_progress > 0 && (
+          <>
+            {' '}
+            <Link className="text-primary hover:underline" to="/security?triage=in_progress">
+              {vu.in_progress} in progress
+            </Link>
+            .
+          </>
+        )}
       </p>
 
       {vu && vu.latest_exploited.length > 0 && (

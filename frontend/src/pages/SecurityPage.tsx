@@ -1,17 +1,111 @@
-import { keepPreviousData, useQuery } from '@tanstack/react-query'
+import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { ExternalLink, RefreshCw, Search, X } from 'lucide-react'
 import { type FormEvent, useEffect, useState } from 'react'
 import { useSearchParams } from 'react-router'
 import { EmptyState, PageHeader, Select } from '@/components/common'
-import { ConfidenceBadge, ExploitBadges, SeverityBadge } from '@/components/vuln'
+import { ConfidenceBadge, ExploitBadges, SeverityBadge, TRIAGE, TriageBadge } from '@/components/vuln'
 import { Button } from '@/components/ui/button'
 import { Alert, Badge, Card } from '@/components/ui/card'
-import { Input } from '@/components/ui/form'
+import { Input, Label } from '@/components/ui/form'
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/overlay'
-import { api, type Product, type VulnDetail, type VulnPage } from '@/lib/api'
+import { ApiError, api, type Product, type TriageStatus, type VulnDetail, type VulnPage } from '@/lib/api'
 import { cn, formatDateTime, safeHref } from '@/lib/utils'
 
 const PAGE_SIZE = 25
+const TRIAGE_ORDER: TriageStatus[] = ['open', 'in_progress', 'patched', 'not_affected', 'risk_accepted']
+const DEFAULT_TRIAGE: TriageStatus[] = ['open', 'in_progress']
+
+function useInvalidateVulns() {
+  const qc = useQueryClient()
+  return () => {
+    void qc.invalidateQueries({ queryKey: ['vulnerabilities'] })
+    void qc.invalidateQueries({ queryKey: ['vulnerability'] })
+    void qc.invalidateQueries({ queryKey: ['dashboard'] })
+  }
+}
+
+function TriageEditor({ cve, current }: { cve: string; current: VulnDetail['triage'] }) {
+  const invalidate = useInvalidateVulns()
+  const [status, setStatus] = useState<TriageStatus>(current?.status ?? 'open')
+  const [note, setNote] = useState(current?.note ?? '')
+  const save = useMutation({
+    mutationFn: () => api(`/api/vulnerabilities/${cve}/triage`, { method: 'PUT', json: { status, note } }),
+    onSuccess: invalidate,
+  })
+  const dirty = status !== (current?.status ?? 'open') || note !== (current?.note ?? '')
+  return (
+    <section className="grid gap-2 rounded-md border p-3">
+      <div className="flex flex-wrap items-center gap-2">
+        <h4 className="font-medium">Your assessment</h4>
+        <TriageBadge triage={current} />
+        {current && (
+          <span className="text-xs text-muted-foreground">
+            {current.updated_by ?? 'system'} · {formatDateTime(current.updated_at)}
+          </span>
+        )}
+      </div>
+      <div className="flex flex-wrap items-end gap-2">
+        <div className="grid gap-1">
+          <Label htmlFor="triage-status" className="text-xs">
+            Status
+          </Label>
+          <Select id="triage-status" value={status} onChange={(e) => setStatus(e.target.value as TriageStatus)}>
+            {TRIAGE_ORDER.map((t) => (
+              <option key={t} value={t}>
+                {TRIAGE[t].label}
+              </option>
+            ))}
+          </Select>
+        </div>
+        <div className="grid min-w-48 flex-1 gap-1">
+          <Label htmlFor="triage-note" className="text-xs">
+            Note (optional)
+          </Label>
+          <Input id="triage-note" placeholder="e.g. KB5070000 deployed via Intune ring 2" value={note} onChange={(e) => setNote(e.target.value)} disabled={status === 'open'} />
+        </div>
+        <Button size="sm" disabled={!dirty || save.isPending} onClick={() => save.mutate()}>
+          {save.isPending ? 'Saving…' : 'Save'}
+        </Button>
+      </div>
+      <p className="text-xs text-muted-foreground">{TRIAGE[status].help}</p>
+      {save.isError && <Alert>{save.error instanceof ApiError ? save.error.message : 'Could not save.'}</Alert>}
+    </section>
+  )
+}
+
+function BulkBar({ selected, onDone }: { selected: string[]; onDone: () => void }) {
+  const invalidate = useInvalidateVulns()
+  const [status, setStatus] = useState<TriageStatus>('patched')
+  const [note, setNote] = useState('')
+  const apply = useMutation({
+    mutationFn: () => api('/api/vulnerabilities/triage', { json: { cve_ids: selected, status, note } }),
+    onSuccess: () => {
+      invalidate()
+      setNote('')
+      onDone()
+    },
+  })
+  return (
+    <Card className="sticky top-2 z-10 flex flex-wrap items-center gap-2 border-primary/40 p-3 shadow-md">
+      <span className="text-sm font-medium">{selected.length} selected</span>
+      <Select aria-label="New status" value={status} onChange={(e) => setStatus(e.target.value as TriageStatus)}>
+        {TRIAGE_ORDER.map((t) => (
+          <option key={t} value={t}>
+            {TRIAGE[t].label}
+          </option>
+        ))}
+      </Select>
+      <Input aria-label="Note for selected" placeholder="Note (optional)" className="min-w-40 flex-1" value={note} onChange={(e) => setNote(e.target.value)} />
+      <Button size="sm" disabled={apply.isPending} onClick={() => apply.mutate()}>
+        Apply
+      </Button>
+      <Button size="sm" variant="ghost" onClick={onDone}>
+        Cancel
+      </Button>
+      {apply.isError && <span className="text-sm text-destructive">{(apply.error as Error).message}</span>}
+    </Card>
+  )
+}
 
 function toggle(list: string[], v: string) {
   return list.includes(v) ? list.filter((x) => x !== v) : [...list, v]
@@ -56,6 +150,7 @@ function VulnDetailDialog({ cve, onClose }: { cve: string; onClose: () => void }
                 {v.kev_required_action && <div className="mt-1">Required action: {v.kev_required_action}</div>}
               </Alert>
             )}
+            <TriageEditor key={v.triage?.updated_at ?? 'open'} cve={v.cve_id} current={v.triage} />
             {v.description && <p className="whitespace-pre-line text-muted-foreground">{v.description}</p>}
             <dl className="grid grid-cols-[max-content_1fr] gap-x-4 gap-y-1 text-xs">
               <dt className="text-muted-foreground">Published</dt>
@@ -159,8 +254,8 @@ function VulnDetailDialog({ cve, onClose }: { cve: string; onClose: () => void }
                       </span>{' '}
                       {'created' in h.changes
                         ? 'first collected'
-                        : Object.entries(h.changes as Record<string, { old: unknown; new: unknown }>)
-                            .map(([f, c]) => `${f}: ${String(c.old)} → ${String(c.new)}`)
+                        : Object.entries(h.changes as Record<string, { old: unknown; new: unknown } | string>)
+                            .map(([f, c]) => (typeof c === 'object' && c ? `${f}: ${String(c.old)} → ${String(c.new)}` : `${f}: ${String(c)}`))
                             .join('; ')}
                     </li>
                   ))}
@@ -200,6 +295,7 @@ export function SecurityPage() {
   const [params, setParams] = useSearchParams()
   const [search, setSearch] = useState(params.get('q') ?? '')
   const [open, setOpen] = useState<string | null>(null)
+  const [selected, setSelected] = useState<string[]>([])
   useEffect(() => setSearch(params.get('q') ?? ''), [params])
   const set = (key: string, value: string | string[] | null) => {
     const next = new URLSearchParams(params)
@@ -211,12 +307,17 @@ export function SecurityPage() {
   }
   const confidence = params.has('confidence') ? params.getAll('confidence') : ['confirmed', 'potential']
   const severity = params.getAll('severity')
+  const triage = params.has('triage') ? params.getAll('triage') : DEFAULT_TRIAGE
   const page = Number(params.get('page') ?? '1')
 
   const query = new URLSearchParams(params)
   query.delete('confidence')
   confidence.forEach((c) => query.append('confidence', c))
+  query.delete('triage')
+  triage.forEach((t) => query.append('triage', t))
   query.set('page_size', String(PAGE_SIZE))
+  const queryKey = query.toString()
+  useEffect(() => setSelected([]), [queryKey])
   const vulns = useQuery({
     queryKey: ['vulnerabilities', query.toString()],
     queryFn: () => api<VulnPage>(`/api/vulnerabilities?${query.toString()}`),
@@ -276,6 +377,14 @@ export function SecurityPage() {
             </Button>
           )}
         </div>
+        <div className="flex flex-wrap items-center gap-1.5" aria-label="Status filter">
+          <span className="mr-1 text-xs text-muted-foreground">Status</span>
+          {TRIAGE_ORDER.map((t) => (
+            <Chip key={t} on={triage.includes(t)} onClick={() => set('triage', toggle(triage, t))}>
+              {TRIAGE[t].label}
+            </Chip>
+          ))}
+        </div>
         <div className="flex flex-wrap gap-1.5" aria-label="Confidence and severity filters">
           {(['confirmed', 'potential', 'unconfirmed'] as const).map((c) => (
             <Chip key={c} on={confidence.includes(c)} onClick={() => set('confidence', toggle(confidence, c))}>
@@ -294,8 +403,20 @@ export function SecurityPage() {
       {vulns.isError && <Alert>Could not load vulnerabilities: {(vulns.error as Error).message}</Alert>}
       <div className="flex items-center justify-between text-sm text-muted-foreground">
         <span>{data ? `${data.total} vulnerabilit${data.total === 1 ? 'y' : 'ies'}` : 'Loading…'}</span>
-        {vulns.isFetching && <RefreshCw className="size-4 animate-spin" />}
+        <span className="flex items-center gap-3">
+          {data && data.items.length > 0 && (
+            <button
+              type="button"
+              className="text-primary hover:underline"
+              onClick={() => setSelected(selected.length ? [] : data.items.map((v) => v.cve_id))}
+            >
+              {selected.length ? 'Clear selection' : 'Select page'}
+            </button>
+          )}
+          {vulns.isFetching && <RefreshCw className="size-4 animate-spin" />}
+        </span>
       </div>
+      {selected.length > 0 && <BulkBar selected={selected} onDone={() => setSelected([])} />}
       {data && data.items.length === 0 && (
         <EmptyState title="No matching vulnerabilities">
           {anyFilter ? 'Try other filters.' : 'Nothing matched yet — vulnerabilities are collected with the daily run (or “Run collection now”).'}
@@ -304,10 +425,20 @@ export function SecurityPage() {
 
       <div className="grid gap-2">
         {data?.items.map((v) => (
-          <Card key={v.cve_id} className="p-0">
-            <button type="button" onClick={() => setOpen(v.cve_id)} className="grid w-full gap-2 p-4 text-left hover:bg-accent/40">
+          <Card key={v.cve_id} className="flex items-stretch p-0">
+            <label className="flex cursor-pointer items-start py-4 pl-4">
+              <input
+                type="checkbox"
+                className="mt-0.5 size-4 accent-primary"
+                aria-label={`Select ${v.cve_id}`}
+                checked={selected.includes(v.cve_id)}
+                onChange={() => setSelected(toggle(selected, v.cve_id))}
+              />
+            </label>
+            <button type="button" onClick={() => setOpen(v.cve_id)} className="grid min-w-0 flex-1 gap-2 p-4 text-left hover:bg-accent/40">
               <div className="flex flex-wrap items-center gap-2">
                 <span className="font-mono text-sm font-semibold">{v.cve_id}</span>
+                <TriageBadge triage={v.triage} />
                 <SeverityBadge severity={v.severity} score={v.cvss_score} />
                 <ExploitBadges exploited={v.exploited} isKev={v.is_kev} disclosed={v.publicly_disclosed} />
                 {v.has_patch ? <Badge variant="success">Patch</Badge> : <Badge variant="outline">No patch listed</Badge>}

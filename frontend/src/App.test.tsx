@@ -41,6 +41,7 @@ const DASHBOARD = {
     critical_30d: 1,
     exploited: 1,
     exploited_unconfirmed: 3,
+    in_progress: 2,
     latest_exploited: [{ cve_id: 'CVE-2026-1000', title: 'Windows Kernel EoP', severity: 'high', cvss_score: 7.8, is_kev: true, kev_due_date: '2026-12-26' }],
   },
   latest_important: [
@@ -172,15 +173,17 @@ describe('App', () => {
       matches: [{ product_id: 1, product_name: 'Windows 11', confidence: 'confirmed', matched_versions: ['10.0.26100.4652'] }],
       best_confidence: 'confirmed',
       links: { nvd: 'https://nvd.nist.gov/x', msrc: 'https://msrc.microsoft.com/x' },
+      triage: null,
     }
     const detail = {
       ...vuln, description: 'An EoP exists.', cvss_vector: 'CVSS:3.1/AV:L', cwes: ['CWE-416'], kev_required_action: 'Apply updates.',
       mitigations: '', references: [], last_modified_at: null, affected: [], history: [],
       matches: [{ ...vuln.matches[0], reasons: ['deployed 10.0.26100.4652 is below the fixed build 10.0.26100.9911 (KB5132043)'] }],
     }
-    serve((url) => {
+    const fetchMock = serve((url, init) => {
       if (url.endsWith('/api/auth/me')) return [200, SESSION]
       if (url.includes('/api/products')) return [200, []]
+      if (url.includes('/triage')) return [200, { cve_id: 'CVE-2026-1000', triage: { ...JSON.parse(String(init?.body)), updated_at: '2026-12-09T08:00:00Z', updated_by: 'admin' } }]
       if (url.includes('/api/vulnerabilities/CVE-2026-1000')) return [200, detail]
       if (url.includes('/api/vulnerabilities')) return [200, { items: [vuln], total: 1, page: 1, page_size: 25 }]
       return [404, {}]
@@ -193,5 +196,18 @@ describe('App', () => {
     expect(screen.getByText('Confirmed')).toBeInTheDocument()
     await user.click(screen.getByText('Windows Kernel EoP'))
     expect(await screen.findByText(/below the fixed build 10.0.26100.9911/)).toBeInTheDocument()
+
+    // the list shows open + in-progress CVEs by default
+    const listCall = fetchMock.mock.calls.find(([u]) => String(u).includes('/api/vulnerabilities?'))!
+    expect(String(listCall[0])).toContain('triage=open&triage=in_progress')
+
+    // record an assessment
+    await user.selectOptions(screen.getByLabelText('Status'), 'patched')
+    await user.type(screen.getByLabelText('Note (optional)'), 'KB5132043 deployed')
+    await user.click(screen.getByRole('button', { name: 'Save' }))
+    await vi.waitFor(() => expect(fetchMock.mock.calls.some(([u]) => String(u).endsWith('/triage'))).toBe(true))
+    const put = fetchMock.mock.calls.find(([u]) => String(u).endsWith('/triage'))!
+    expect(put[1]!.method).toBe('PUT')
+    expect(JSON.parse(String(put[1]!.body))).toEqual({ status: 'patched', note: 'KB5132043 deployed' })
   })
 })

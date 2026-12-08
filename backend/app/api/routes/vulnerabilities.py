@@ -7,16 +7,18 @@ from typing import Any, Literal
 from zoneinfo import ZoneInfo
 
 from fastapi import APIRouter, HTTPException, Query, status
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 from sqlalchemy import Select, case, exists, func, or_, select
 from sqlalchemy.orm import selectinload
 
 from app.api.deps import CurrentUser, DbDep, SettingsDep
-from app.models import Vulnerability, VulnerabilityHistory, VulnerabilityMatch
+from app.models import User, Vulnerability, VulnerabilityHistory, VulnerabilityMatch, VulnerabilityTriage
+from app.vulns.triage import set_triage
 
 router = APIRouter(prefix="/api/vulnerabilities", tags=["vulnerabilities"])
 
 Confidence = Literal["confirmed", "potential", "unconfirmed"]
+TriageStatus = Literal["open", "in_progress", "patched", "not_affected", "risk_accepted"]
 Severity = Literal["critical", "high", "medium", "low", "none", "unknown"]
 CONFIDENCE_RANK = {"confirmed": 3, "potential": 2, "unconfirmed": 1}
 SEVERITY_RANK = case(
@@ -30,6 +32,13 @@ class MatchOut(BaseModel):
     confidence: str
     matched_versions: list[str]
     reasons: list[str] | None = None
+
+
+class TriageOut(BaseModel):
+    status: str
+    note: str
+    updated_at: datetime
+    updated_by: str | None
 
 
 class VulnOut(BaseModel):
@@ -54,6 +63,7 @@ class VulnOut(BaseModel):
     matches: list[MatchOut]
     best_confidence: str | None
     links: dict[str, str]
+    triage: TriageOut | None = None
 
 
 class VulnPage(BaseModel):
@@ -72,7 +82,27 @@ def links(v: Vulnerability) -> dict[str, str]:
     return out
 
 
-def _out(v: Vulnerability, matches: list[VulnerabilityMatch], with_reasons: bool = False) -> VulnOut:
+def _triage_out(t: VulnerabilityTriage | None, users: dict[int, str]) -> TriageOut | None:
+    if t is None:
+        return None
+    return TriageOut(status=t.status, note=t.note, updated_at=t.updated_at, updated_by=users.get(t.updated_by or 0))
+
+
+def _triage_map(db, ids: list[int]) -> tuple[dict[int, VulnerabilityTriage], dict[int, str]]:
+    if not ids:
+        return {}, {}
+    rows = db.scalars(select(VulnerabilityTriage).where(VulnerabilityTriage.vulnerability_id.in_(ids))).all()
+    user_ids = {t.updated_by for t in rows if t.updated_by}
+    users = dict(db.execute(select(User.id, User.username).where(User.id.in_(user_ids))).all()) if user_ids else {}
+    return {t.vulnerability_id: t for t in rows}, users
+
+
+def _out(
+    v: Vulnerability,
+    matches: list[VulnerabilityMatch],
+    with_reasons: bool = False,
+    triage: TriageOut | None = None,
+) -> VulnOut:
     ms = sorted(matches, key=lambda m: (-CONFIDENCE_RANK.get(m.confidence, 0), m.product.name))
     return VulnOut(
         cve_id=v.cve_id,
@@ -105,6 +135,7 @@ def _out(v: Vulnerability, matches: list[VulnerabilityMatch], with_reasons: bool
         ],
         best_confidence=ms[0].confidence if ms else None,
         links=links(v),
+        triage=triage,
     )
 
 
@@ -119,6 +150,7 @@ def filtered(
     published_from: date | None,
     published_to: date | None,
     tz: str,
+    triage: list[str] | None = None,
 ) -> Select:
     stmt = select(Vulnerability)
     match_cond = [VulnerabilityMatch.vulnerability_id == Vulnerability.id]
@@ -136,6 +168,14 @@ def filtered(
         stmt = stmt.where(Vulnerability.exploited.is_(True))
     if kev:
         stmt = stmt.where(Vulnerability.is_kev.is_(True))
+    if triage:
+        decided = select(VulnerabilityTriage.vulnerability_id).where(
+            VulnerabilityTriage.status.in_([t for t in triage if t != "open"])
+        )
+        cond = Vulnerability.id.in_(decided)
+        if "open" in triage:
+            cond = or_(cond, ~exists().where(VulnerabilityTriage.vulnerability_id == Vulnerability.id))
+        stmt = stmt.where(cond)
     zone = ZoneInfo(tz)
     when = func.coalesce(Vulnerability.published_at, Vulnerability.first_seen_at)
     if published_from:
@@ -158,6 +198,7 @@ def list_vulnerabilities(
     product_id: list[int] = Query(default=[]),
     published_from: date | None = None,
     published_to: date | None = None,
+    triage: list[TriageStatus] = Query(default=[]),
     sort: Literal["risk", "newest", "cvss"] = "risk",
     page: int = Query(default=1, ge=1, le=10_000),
     page_size: int = Query(default=25, ge=1, le=100),
@@ -172,6 +213,7 @@ def list_vulnerabilities(
         published_from=published_from,
         published_to=published_to,
         tz=settings.scheduler_timezone,
+        triage=list(triage),
     )
     total = db.scalar(select(func.count()).select_from(stmt.subquery())) or 0
     newest = func.coalesce(Vulnerability.published_at, Vulnerability.first_seen_at).desc()
@@ -199,7 +241,9 @@ def list_vulnerabilities(
     by_vuln: dict[int, list[VulnerabilityMatch]] = {}
     for m in matches:
         by_vuln.setdefault(m.vulnerability_id, []).append(m)
-    return VulnPage(items=[_out(v, by_vuln.get(v.id, [])) for v in vulns], total=total, page=page, page_size=page_size)
+    tri, users = _triage_map(db, ids)
+    items = [_out(v, by_vuln.get(v.id, []), triage=_triage_out(tri.get(v.id), users)) for v in vulns]
+    return VulnPage(items=items, total=total, page=page, page_size=page_size)
 
 
 @router.get("/{cve_id}")
@@ -221,7 +265,8 @@ def get_vulnerability(cve_id: str, _: CurrentUser, db: DbDep) -> dict[str, Any]:
         .where(VulnerabilityHistory.vulnerability_id == v.id)
         .order_by(VulnerabilityHistory.changed_at.desc())
     ).all()
-    base = _out(v, list(matches), with_reasons=True).model_dump()
+    tri, users = _triage_map(db, [v.id])
+    base = _out(v, list(matches), with_reasons=True, triage=_triage_out(tri.get(v.id), users)).model_dump()
     affected = [
         {
             "source": a.source,
@@ -266,3 +311,40 @@ def product_counts(db: DbDep) -> dict[int, dict[str, int]]:
     for pid, conf, n in rows:
         out.setdefault(pid, {})[conf] = n
     return out
+
+
+class TriageIn(BaseModel):
+    status: TriageStatus
+    note: str = Field(default="", max_length=4000)
+
+
+class BulkTriageIn(TriageIn):
+    cve_ids: list[str] = Field(min_length=1, max_length=200)
+
+
+def _by_cve(db, cve_ids: list[str]) -> list[Vulnerability]:
+    wanted = {c.strip().upper() for c in cve_ids}
+    found = db.scalars(select(Vulnerability).where(Vulnerability.cve_id.in_(wanted))).all()
+    missing = wanted - {v.cve_id for v in found}
+    if missing:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, f"Unknown CVE: {', '.join(sorted(missing)[:5])}")
+    return list(found)
+
+
+@router.put("/{cve_id}/triage")
+def update_triage(cve_id: str, body: TriageIn, user: CurrentUser, db: DbDep) -> dict[str, Any]:
+    (v,) = _by_cve(db, [cve_id])
+    set_triage(db, v, body.status, body.note, user.id)
+    db.commit()
+    tri, users = _triage_map(db, [v.id])
+    out = _triage_out(tri.get(v.id), users)
+    return {"cve_id": v.cve_id, "triage": out.model_dump() if out else None}
+
+
+@router.post("/triage")
+def bulk_triage(body: BulkTriageIn, user: CurrentUser, db: DbDep) -> dict[str, int]:
+    vulns = _by_cve(db, body.cve_ids)
+    for v in vulns:
+        set_triage(db, v, body.status, body.note, user.id)
+    db.commit()
+    return {"updated": len(vulns)}

@@ -1,6 +1,6 @@
-import { ShieldAlert, Skull } from 'lucide-react'
+import { CheckCircle2, CircleDot, Clock, ShieldAlert, ShieldOff, Skull } from 'lucide-react'
 import { Badge } from '@/components/ui/card'
-import type { Confidence, Severity } from '@/lib/api'
+import type { Confidence, Severity, Triage, TriageStatus } from '@/lib/api'
 
 const SEVERITY: Record<Severity, { label: string; variant: 'destructive' | 'warning' | 'default' | 'outline' }> = {
   critical: { label: 'Critical', variant: 'destructive' },
@@ -51,5 +51,34 @@ export function ExploitBadges({ exploited, isKev, disclosed }: { exploited: bool
       )}
       {disclosed && <Badge variant="warning">Publicly disclosed</Badge>}
     </>
+  )
+}
+
+export const TRIAGE: Record<TriageStatus, { label: string; help: string }> = {
+  open: { label: 'Open', help: 'Not yet assessed' },
+  in_progress: { label: 'In progress', help: 'Being assessed or patched — still counts as open risk' },
+  patched: { label: 'Patched', help: 'Update installed / mitigated' },
+  not_affected: { label: 'Not affected', help: 'The vulnerable component or configuration is not used' },
+  risk_accepted: { label: 'Risk accepted', help: 'Consciously accepted — reopened automatically if it becomes exploited or more severe' },
+}
+
+export function TriageBadge({ triage }: { triage: Triage | null }) {
+  const status: TriageStatus = triage?.status ?? 'open'
+  const meta = TRIAGE[status]
+  const icon = {
+    open: <CircleDot className="size-3" />,
+    in_progress: <Clock className="size-3" />,
+    patched: <CheckCircle2 className="size-3" />,
+    not_affected: <ShieldOff className="size-3" />,
+    risk_accepted: <ShieldOff className="size-3" />,
+  }[status]
+  const variant = status === 'patched' || status === 'not_affected' ? 'success' : status === 'in_progress' ? 'default' : 'outline'
+  return (
+    <Badge variant={variant} title={triage?.note ? `${meta.help}
+
+Note: ${triage.note}` : meta.help}>
+      {icon}
+      {meta.label}
+    </Badge>
   )
 }

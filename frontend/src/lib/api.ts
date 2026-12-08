@@ -162,6 +162,7 @@ export interface Dashboard {
     critical_30d: number
     exploited: number
     exploited_unconfirmed: number
+    in_progress: number
     latest_exploited: { cve_id: string; title: string; severity: Severity; cvss_score: number | null; is_kev: boolean; kev_due_date: string | null }[]
   }
   latest_important: {
@@ -225,6 +226,7 @@ export interface Vulnerability {
   matches: VulnMatch[]
   best_confidence: Confidence | null
   links: Record<string, string>
+  triage: Triage | null
 }
 
 export interface VulnPage {
@@ -307,4 +309,13 @@ export interface IncidentFacets {
   countries: { key: string; count: number }[]
   sectors: { key: string; count: number }[]
   actors: { key: string; count: number }[]
+}
+
+export type TriageStatus = 'open' | 'in_progress' | 'patched' | 'not_affected' | 'risk_accepted'
+
+export interface Triage {
+  status: Exclude<TriageStatus, 'open'>
+  note: string
+  updated_at: string
+  updated_by: string | null
 }

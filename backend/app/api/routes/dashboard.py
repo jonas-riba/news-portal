@@ -10,9 +10,18 @@ from sqlalchemy import and_, exists, func, or_, select
 
 from app.api.deps import CurrentUser, DbDep, SettingsDep
 from app.api.routes.incidents import incident_summary
-from app.models import Article, ArticleUserState, CollectionRun, Source, Vulnerability, VulnerabilityMatch
+from app.models import (
+    Article,
+    ArticleUserState,
+    CollectionRun,
+    Source,
+    Vulnerability,
+    VulnerabilityMatch,
+    VulnerabilityTriage,
+)
 from app.models.base import utcnow
 from app.services.status import worker_status
+from app.vulns.triage import HANDLED
 
 
 def next_scheduled_run(now: datetime, hour: int, minute: int, tz: str) -> datetime:
@@ -39,6 +48,10 @@ def vulnerability_summary(db, today_start: datetime, now: datetime) -> dict[str,
         return db.scalar(select(func.count()).select_from(Vulnerability).where(*conds)) or 0
 
     relevant = matched("confirmed", "potential")
+    # Decided CVEs (patched / not affected / risk accepted) no longer count as open risk.
+    actionable = ~exists().where(
+        VulnerabilityTriage.vulnerability_id == Vulnerability.id, VulnerabilityTriage.status.in_(HANDLED)
+    )
     when = func.coalesce(Vulnerability.published_at, Vulnerability.first_seen_at)
     exploited_recent = and_(
         Vulnerability.exploited.is_(True),
@@ -53,16 +66,22 @@ def vulnerability_summary(db, today_start: datetime, now: datetime) -> dict[str,
             Vulnerability.is_kev,
             Vulnerability.kev_due_date,
         )
-        .where(relevant, exploited_recent)
+        .where(relevant, exploited_recent, actionable)
         .order_by(func.coalesce(Vulnerability.kev_date_added, func.date(when)).desc())
         .limit(5)
     ).all()
     return {
         "new_today": count(relevant, Vulnerability.first_seen_at >= today_start),
         "new_7d": count(relevant, Vulnerability.first_seen_at >= now - timedelta(days=7)),
-        "critical_30d": count(relevant, Vulnerability.severity == "critical", when >= now - timedelta(days=30)),
-        "exploited": count(relevant, exploited_recent),
-        "exploited_unconfirmed": count(matched("unconfirmed"), ~relevant, exploited_recent),
+        "critical_30d": count(
+            relevant, actionable, Vulnerability.severity == "critical", when >= now - timedelta(days=30)
+        ),
+        "exploited": count(relevant, exploited_recent, actionable),
+        "exploited_unconfirmed": count(matched("unconfirmed"), ~relevant, exploited_recent, actionable),
+        "in_progress": db.scalar(
+            select(func.count()).select_from(VulnerabilityTriage).where(VulnerabilityTriage.status == "in_progress")
+        )
+        or 0,
         "latest_exploited": [
             {
                 "cve_id": r.cve_id,
