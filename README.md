@@ -10,7 +10,8 @@ repository.
 > product inventory with confirmed / potential / unconfirmed matching, a **Cyberattacks** overview
 > (verified breaches from Have I Been Pwned, ransomware leak-site claims from ransomware.live, incident
 > reports from security newsrooms), the daily 06:00 run with catch-up, manual runs and collection
-> history. See [`docs/implementation-plan.md`](docs/implementation-plan.md) for what is still open.
+> history, **triage** of matched CVEs (patched / not affected / risk accepted, reopened automatically when
+> they escalate) and a **digest to Microsoft Teams or email** after each run. See [`docs/implementation-plan.md`](docs/implementation-plan.md) for what is still open.
 
 ## Stack
 

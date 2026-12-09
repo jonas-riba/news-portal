@@ -319,3 +319,31 @@ export interface Triage {
   updated_at: string
   updated_by: string | null
 }
+
+export interface NotificationConfig {
+  teams: boolean
+  email: boolean
+  email_to: string[]
+  portal_url: string
+  news: boolean
+  vulnerabilities: boolean
+  incidents: 'dach' | 'all' | 'off'
+}
+
+export interface NotificationState {
+  config: NotificationConfig
+  available: { teams: boolean; email: boolean }
+  active: string[]
+  last: { at: string; since: string; headline: string; channels: Record<string, string>; skipped?: string } | null
+}
+
+export interface NotificationPreview {
+  since: string
+  until: string
+  headline: string
+  empty: boolean
+  news: { title: string }[]
+  vulnerabilities: { cve_id: string }[]
+  incidents: { title: string }[]
+  more: Record<string, number>
+}

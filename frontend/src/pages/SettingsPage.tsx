@@ -2,6 +2,7 @@ import { useQuery } from '@tanstack/react-query'
 import { Clock, Cpu, Database, KeyRound, RefreshCw } from 'lucide-react'
 import { type ReactNode, useState } from 'react'
 import { ChangePasswordDialog } from '@/components/ChangePasswordDialog'
+import { NotificationsCard } from '@/components/NotificationsCard'
 import { PageHeader } from '@/components/common'
 import { Button } from '@/components/ui/button'
 import { Alert, Badge, Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
@@ -29,7 +30,7 @@ export function SettingsPage() {
     <>
       <PageHeader
         title="Settings"
-        description="Account, schedule and system health."
+        description="Account, schedule, notifications and system health."
         actions={
           <Button variant="outline" size="sm" onClick={() => void status.refetch()} disabled={status.isFetching}>
             <RefreshCw className={status.isFetching ? 'animate-spin' : undefined} /> Refresh
@@ -66,6 +67,8 @@ export function SettingsPage() {
             <Row label="Next scheduled run">{formatDateTime(dash.data?.collection.next_scheduled_at)}</Row>
           </CardContent>
         </Card>
+
+        <NotificationsCard />
 
         <Card>
           <CardHeader>

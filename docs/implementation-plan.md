@@ -12,6 +12,8 @@
 | M6 Inventory & matching | ✅ done — editable inventory (15 seeded products), confirmed / potential / unconfirmed with reasons, Security page |
 | M7 Scheduler & history | ✅ done — daily 06:00 Europe/Zurich run (news + vulnerabilities + matching), manual queue, no-overlap lock, interrupted-run recovery, one catch-up run after a missed schedule, history UI |
 | Extra: Cyberattacks | ✅ done — HIBP breaches (verified), ransomware.live claims (marked unverified), 5 security newsrooms filtered to incident reports; filters incl. DACH, dashboard card |
+| Extra: Triage | ✅ done — per-CVE decision (in progress / patched / not affected / risk accepted) with note and history, bulk update, automatic reopening on escalation; dashboard counts only open risk |
+| Extra: Notifications | ✅ done — digest after each run to Teams (Workflows webhook) and/or SMTP email, no repeats, run failures reported, test + preview ([notifications.md](notifications.md)) |
 | M8 Deployment & backups | ✅ done — Coolify + standalone guides; `scripts/backup.sh` / `restore.sh` (verified dumps, checksums, retention, safety backup before restore), cron + off-site docs; restore round-trip tested |
 | M9 Hardening | ⚙️ security review + dependency audit done ([security-review.md](security-review.md)); https-only fetching incl. redirects, link sanitising, route-auth test. Acceptance criteria 2–4 wait for the Coolify deployment (see below) |
 

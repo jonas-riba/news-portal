@@ -35,6 +35,13 @@ services:
       COLLECTION_MINUTE: ${COLLECTION_MINUTE:-0}
       NVD_API_KEY: ${NVD_API_KEY:-}
       MSRC_MONTHS: ${MSRC_MONTHS:-3}
+      TEAMS_WEBHOOK_URL: ${TEAMS_WEBHOOK_URL:-}
+      SMTP_HOST: ${SMTP_HOST:-}
+      SMTP_PORT: ${SMTP_PORT:-587}
+      SMTP_SECURITY: ${SMTP_SECURITY:-starttls}
+      SMTP_USERNAME: ${SMTP_USERNAME:-}
+      SMTP_PASSWORD: ${SMTP_PASSWORD:-}
+      SMTP_FROM: ${SMTP_FROM:-}
     depends_on:
       db:
         condition: service_healthy
@@ -74,6 +81,13 @@ services:
       COLLECTION_MINUTE: ${COLLECTION_MINUTE:-0}
       NVD_API_KEY: ${NVD_API_KEY:-}
       MSRC_MONTHS: ${MSRC_MONTHS:-3}
+      TEAMS_WEBHOOK_URL: ${TEAMS_WEBHOOK_URL:-}
+      SMTP_HOST: ${SMTP_HOST:-}
+      SMTP_PORT: ${SMTP_PORT:-587}
+      SMTP_SECURITY: ${SMTP_SECURITY:-starttls}
+      SMTP_USERNAME: ${SMTP_USERNAME:-}
+      SMTP_PASSWORD: ${SMTP_PASSWORD:-}
+      SMTP_FROM: ${SMTP_FROM:-}
     depends_on:
       db:
         condition: service_healthy

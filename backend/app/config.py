@@ -56,7 +56,27 @@ class Settings(BaseSettings):
     msrc_skip_product_prefixes: list[str] = ["azl", "Azure Linux", "CBL Mariner", "CBL-Mariner"]
     worker_heartbeat_file: Path = Path("/tmp/worker-heartbeat")  # noqa: S108 — container-local liveness file
 
-    @field_validator("nvd_api_key", "admin_initial_password", mode="before")
+    # Notifications (secrets only here; recipients and switches are edited in the UI)
+    teams_webhook_url: SecretStr | None = (
+        None  # Teams "Workflows" webhook (Post to a channel when a webhook request is received)
+    )
+    smtp_host: str | None = None
+    smtp_port: int = Field(default=587, ge=1, le=65535)
+    smtp_security: Literal["starttls", "ssl", "none"] = "starttls"
+    smtp_username: str | None = None
+    smtp_password: SecretStr | None = None
+    smtp_from: str | None = None
+
+    @field_validator(
+        "nvd_api_key",
+        "admin_initial_password",
+        "teams_webhook_url",
+        "smtp_host",
+        "smtp_username",
+        "smtp_password",
+        "smtp_from",
+        mode="before",
+    )
     @classmethod
     def _empty_is_none(cls, v: object) -> object:
         # Compose passes unset optional variables as "" — that means "not configured".

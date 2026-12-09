@@ -210,4 +210,33 @@ describe('App', () => {
     expect(put[1]!.method).toBe('PUT')
     expect(JSON.parse(String(put[1]!.body))).toEqual({ status: 'patched', note: 'KB5132043 deployed' })
   })
+  it('configures Teams notifications in the settings', async () => {
+    const state = {
+      config: { teams: false, email: false, email_to: [], portal_url: '', news: true, vulnerabilities: true, incidents: 'dach' },
+      available: { teams: true, email: false },
+      active: [],
+      last: null,
+    }
+    const fetchMock = serve((url, init) => {
+      if (url.endsWith('/api/auth/me')) return [200, SESSION]
+      if (url.endsWith('/api/notifications') && init?.method === 'PUT') {
+        const config = JSON.parse(String(init.body))
+        return [200, { ...state, config, active: config.teams ? ['teams'] : [] }]
+      }
+      if (url.endsWith('/api/notifications')) return [200, state]
+      if (url.includes('/api/system/status')) return [404, {}]
+      if (url.includes('/api/dashboard')) return [200, DASHBOARD]
+      return [404, {}]
+    })
+    const user = userEvent.setup()
+    renderApp('/settings')
+    expect(await screen.findByText('Microsoft Teams')).toBeInTheDocument()
+    expect(screen.getByRole('switch', { name: 'Send to Email' })).toBeDisabled() // SMTP not configured
+    await user.click(screen.getByRole('switch', { name: 'Send to Microsoft Teams' }))
+    await user.type(screen.getByLabelText('Portal address for links (optional)'), 'http://10.0.0.5:8000')
+    await user.click(screen.getByRole('button', { name: 'Save' }))
+    expect(await screen.findByText('Active: Teams')).toBeInTheDocument()
+    const put = fetchMock.mock.calls.find(([u, i]) => String(u).endsWith('/api/notifications') && i?.method === 'PUT')!
+    expect(JSON.parse(String(put[1]!.body))).toMatchObject({ teams: true, portal_url: 'http://10.0.0.5:8000', incidents: 'dach' })
+  })
 })

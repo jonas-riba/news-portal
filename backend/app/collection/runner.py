@@ -27,6 +27,7 @@ from app.incidents.collect import collect_incident_source
 from app.models import CollectionRun, CollectionRunStep, Source
 from app.models.base import utcnow
 from app.news.ingest import ingest_items
+from app.notify.service import notify_after_run
 from app.vulns.kev import collect_kev
 from app.vulns.matching import rematch
 from app.vulns.msrc import collect_msrc
@@ -319,4 +320,11 @@ def execute_run(run_id: int, fetcher_factory: Callable[..., Fetcher] = Fetcher) 
         run.stats = {"news": totals, "incidents": incident_totals, "vulnerabilities": vuln_stats}
         run.finished_at = utcnow()
         db.commit()
+        # Step 11: digest to Teams / email (never fails the run)
+        try:
+            notify_after_run(db, settings, run)
+            db.commit()
+        except Exception:  # noqa: BLE001
+            db.rollback()
+            log.exception("notification step failed", extra={"run_id": run_id})
         log.info("collection run finished", extra={"run_id": run_id, "status": run.status, **totals})

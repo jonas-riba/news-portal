@@ -35,6 +35,7 @@ from ~17 external sources (feeds, MSRC, NVD, KEV, HIBP, ransomware.live) — tha
 | Secrets | Only in `.env` (git-ignored) / Coolify variables; `${VAR:?}` makes missing secrets fail the deploy; `SecretStr` keeps them out of logs and reprs; no secrets in the image | `.gitignore`, `docker-compose.yml` |
 | Container | Non-root user (uid 10001), no published DB port, `init`, healthchecks, log rotation | `Dockerfile`, `docker-compose.yml` |
 | Supply chain | Hash-locked Python requirements (`--require-hashes`), `npm ci` from lockfile, no GitHub Actions | `Dockerfile` |
+| Notifications | Teams webhook URL and SMTP password only from the environment (`SecretStr`), never returned by the API or logged (errors show status codes only); webhook must be https; SMTP uses STARTTLS/SSL with certificate verification; feed titles HTML-escaped in emails, Markdown-neutralised in Teams cards | `test_notifications.py` |
 | API docs | `/api/docs` and `/api/openapi.json` are disabled when `APP_ENV=production` | `app/main.py` |
 | Data honesty | Ransomware entries are always labelled *claimed / unverified*; vulnerability matches show their confidence and reasons; KEV status shown independently of CVSS | UI + `test_incidents.py`, `test_vulns.py` |
 

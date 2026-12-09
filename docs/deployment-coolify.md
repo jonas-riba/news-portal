@@ -40,6 +40,8 @@ compose file; required ones (`${VAR:?}`) block the deployment until they have a 
 | `COLLECTION_HOUR`, `COLLECTION_MINUTE` | no | daily collection time, default `6` / `0` |
 | `NVD_API_KEY` | no | free key from nvd.nist.gov — raises the NVD rate limit from 5 to 50 requests / 30 s (secret) |
 | `MSRC_MONTHS` | no | months of MSRC update documents kept current, default `3` |
+| `TEAMS_WEBHOOK_URL` | no | Teams Workflows webhook for the digest (secret) — see [notifications.md](notifications.md) |
+| `SMTP_HOST`, `SMTP_PORT`, `SMTP_SECURITY`, `SMTP_USERNAME`, `SMTP_PASSWORD`, `SMTP_FROM` | no | email digest (password is secret) — see [notifications.md](notifications.md) |
 
 For each secret, untick **Available during build** — the image build does not need them, and
 build arguments can end up in image metadata.

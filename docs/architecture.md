@@ -133,6 +133,20 @@ but offers no feed or public API (client-rendered app); it is not scraped.
   The same incident reported by several sources is intentionally kept per source (different claims,
   different verification levels).
 
+### D14 — Triage and notifications
+- **Triage** is stored per CVE in `vulnerability_triage` (not on matches, which are recomputed every run).
+  A snapshot of the situation at decision time (KEV, exploited, severity, matched products) lets
+  `app/vulns/triage.py:reopen_on_escalation` reopen decisions after each run: any handled status when a
+  new product matches, *risk accepted* also when the CVE becomes exploited or more severe. Every change
+  goes to `vulnerability_history` with source `triage`.
+- **Notifications** (`app/notify/`) run as the last step of a collection run and never fail it. The
+  digest covers the window since the last successful delivery (`app_settings` key
+  `notifications.state`); the window only advances when a channel delivered. Secrets (Teams webhook URL,
+  SMTP password) come from the environment; switches and recipients from `app_settings`
+  (`notifications`), edited in the UI. Teams uses a Workflows webhook with an Adaptive Card; email uses
+  `smtplib` (STARTTLS/SSL with certificate verification). Titles from feeds are HTML-escaped in emails
+  and stripped of Markdown link syntax in cards.
+
 ## 3. Module layout (backend)
 
 ```
@@ -183,6 +197,11 @@ Tables marked **M1** are created in milestone 1; the others are designed now and
 | Table | Key columns | Notes |
 | --- | --- | --- |
 | `incidents` | id, source_id, external_id (unique per source), kind (breach/ransomware/attack), verification (verified/claimed/reported/unverified), organisation, domain, title, summary, url, occurred_at, disclosed_at, collected_at, country, sector, threat_actor, records_affected, data_classes (text[]), tags (text[]), raw (jsonb) | `sources.section` = `incidents` feeds this table |
+
+### Triage (extra)
+| Table | Key columns | Notes |
+| --- | --- | --- |
+| `vulnerability_triage` | vulnerability_id (pk), status (in_progress/patched/not_affected/risk_accepted), note, snapshot (jsonb), updated_by → users, updated_at | no row = open |
 
 ### Collection (M7)
 | Table | Key columns | Notes |
