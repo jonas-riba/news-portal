@@ -43,6 +43,12 @@ class Vulnerability(Base):
     kev_due_date: Mapped[date | None] = mapped_column(Date)
     kev_ransomware: Mapped[str | None] = mapped_column(String(32))
     kev_required_action: Mapped[str | None] = mapped_column(Text)
+    # Microsoft security update release the CVE was published in, e.g. "2026-Nov" (Patch Tuesday).
+    msrc_release: Mapped[str | None] = mapped_column(String(16), index=True)
+    # FIRST.org EPSS: probability (0–1) of exploitation activity in the next 30 days, and its percentile.
+    epss_score: Mapped[float | None] = mapped_column(Float)
+    epss_percentile: Mapped[float | None] = mapped_column(Float)
+    epss_date: Mapped[date | None] = mapped_column(Date)
     has_patch: Mapped[bool] = mapped_column(Boolean, default=False, server_default=text("false"))
     patches: Mapped[list[dict[str, Any]]] = mapped_column(JSONB, default=list, server_default=text("'[]'::jsonb"))
     mitigations: Mapped[str] = mapped_column(Text, default="")
@@ -100,6 +106,13 @@ class Product(Base):
     # Versions/builds in use, e.g. "10.0.26100.4652" or "131.0.6778.86". Empty = unknown.
     deployed_versions: Mapped[list[str]] = mapped_column(ARRAY(String(64)), default=list, server_default="{}")
     is_cloud_service: Mapped[bool] = mapped_column(Boolean, default=False, server_default=text("false"))
+    # "manual" or "intune": deployed_versions are replaced by the versions Intune reports on every run.
+    version_source: Mapped[str] = mapped_column(String(16), default="manual", server_default="manual")
+    # Intune mapping: "os:Windows" (device OS builds) or glob patterns on detected app names ("Google Chrome").
+    intune_patterns: Mapped[list[str]] = mapped_column(ARRAY(String(200)), default=list, server_default="{}")
+    # {"10.0.26100.4652": 34, …} — devices per synced version.
+    version_devices: Mapped[dict[str, int]] = mapped_column(JSONB, default=dict, server_default=text("'{}'::jsonb"))
+    versions_synced_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     enabled: Mapped[bool] = mapped_column(Boolean, default=True, server_default=text("true"))
     notes: Mapped[str] = mapped_column(Text, default="", server_default="")
     seeded: Mapped[bool] = mapped_column(Boolean, default=False, server_default=text("false"))

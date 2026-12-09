@@ -11,6 +11,11 @@ potential    a structured identifier matches, but versions cannot be checked
 unconfirmed  no structured identifier, only the product name/alias appears in the KEV
              vendor/product, title or description (limited to the last `text_match_days` days)
 
+Microsoft Defender (optional, app/integrations/tenant.py): when Defender reports devices exposed to the
+CVE for a software name that corresponds to the product ("windows_11" ~ "Windows 11"), the match is
+confirmed by real devices — this takes precedence over version checks and also creates matches the
+structured identifiers missed.
+
 If deployed versions are known and all of them are outside the affected range / at or above
 the fixed build, there is NO match: the installed versions are not vulnerable.
 """
@@ -26,7 +31,7 @@ from datetime import UTC, datetime, timedelta
 from sqlalchemy import select
 from sqlalchemy.orm import Session, selectinload
 
-from app.models import Product, Vulnerability, VulnerabilityAffected, VulnerabilityMatch
+from app.models import DeviceExposure, Product, Vulnerability, VulnerabilityAffected, VulnerabilityMatch
 from app.models.base import utcnow
 from app.vulns.cpe import matches_pattern, parse_cpe
 from app.vulns.versions import compare, in_range, parse_version, same_line
@@ -66,7 +71,39 @@ def _nvd_version_check(a: VulnerabilityAffected, version: str) -> bool | None:
     )
 
 
-def match_one(v: Vulnerability, cp: CompiledProduct, *, text_cutoff: datetime) -> MatchResult | None:
+def defender_name_matches(defender_name: str, product: Product) -> bool:
+    """'windows_11' ~ 'Windows 11', 'chrome' ~ 'Google Chrome' (token containment, case-insensitive)."""
+    d = re.sub(r"[^a-z0-9]+", " ", defender_name.lower()).strip()
+    if not d:
+        return False
+    for name in [product.name, *(product.aliases or [])]:
+        n = re.sub(r"[^a-z0-9]+", " ", name.lower()).strip()
+        if n and (f" {d} " in f" {n} " or f" {n} " in f" {d} "):
+            return True
+    return False
+
+
+def _defender(exposure: DeviceExposure | None, cp: CompiledProduct) -> MatchResult | None:
+    if exposure is None:
+        return None
+    hits = [e for e in exposure.products or [] if defender_name_matches(str(e.get("name") or ""), cp.product)]
+    if not hits:
+        return None
+    devices = sum(int(e.get("devices") or 0) for e in hits)
+    versions = sorted({v for e in hits for v in e.get("versions") or []})[:10]
+    names = ", ".join(sorted({str(e.get("name")) for e in hits}))
+    reasons = [f"Microsoft Defender reports {devices} exposed device{'s' if devices != 1 else ''} ({names})"]
+    if exposure.fixing_kbs:
+        reasons.append(f"fixed by {', '.join(exposure.fixing_kbs[:3])}")
+    return MatchResult("confirmed", reasons, versions)
+
+
+def match_one(
+    v: Vulnerability, cp: CompiledProduct, *, text_cutoff: datetime, exposure: DeviceExposure | None = None
+) -> MatchResult | None:
+    defender = _defender(exposure, cp)
+    if defender is not None:
+        return defender
     p = cp.product
     nvd_hits = [
         (a, pat)
@@ -157,13 +194,14 @@ def rematch(
         mq = mq.where(VulnerabilityMatch.vulnerability_id.in_(vulnerability_ids))
     existing = {(m.vulnerability_id, m.product_id): m for m in db.scalars(mq).all()}
 
+    exposures = {e.cve_id: e for e in db.scalars(select(DeviceExposure)).all()}
     cutoff = utcnow() - timedelta(days=text_match_days)
     now = utcnow()
     stats = {"confirmed": 0, "potential": 0, "unconfirmed": 0, "removed": 0}
     seen: set[tuple[int, int]] = set()
     for v in db.scalars(vq).yield_per(500):
         for cp in products:
-            r = match_one(v, cp, text_cutoff=cutoff)
+            r = match_one(v, cp, text_cutoff=cutoff, exposure=exposures.get(v.cve_id))
             if r is None:
                 continue
             key = (v.id, cp.product.id)

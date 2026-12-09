@@ -1,15 +1,17 @@
 import { useQuery } from '@tanstack/react-query'
-import { AlertTriangle, Bell, CalendarClock, CheckCircle2, Cpu, Newspaper, ShieldAlert, Siren, Skull } from 'lucide-react'
+import { Activity, AlarmClock, AlertTriangle, Bell, Building2, CalendarClock, CheckCircle2, Cpu, Gauge, Newspaper, ShieldAlert, Siren, Skull } from 'lucide-react'
 import { Link } from 'react-router'
 import { CategoryBadges, ImportanceBadge, PageHeader, RunNowButton, RunStatusBadge, StatCard } from '@/components/common'
 import { IncidentCard } from '@/components/incident'
+import { BackupBadge } from '@/components/MaintenanceCards'
 import { SeverityBadge } from '@/components/vuln'
 import { Alert, Badge, Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
-import { api, type Dashboard } from '@/lib/api'
+import { api, type Dashboard, type SystemStatus } from '@/lib/api'
 import { formatDateTime, relativeTime, safeHref } from '@/lib/utils'
 
 export function DashboardPage() {
   const q = useQuery({ queryKey: ['dashboard'], queryFn: () => api<Dashboard>('/api/dashboard'), refetchInterval: 30_000 })
+  const sys = useQuery({ queryKey: ['system-status'], queryFn: () => api<SystemStatus>('/api/system/status'), refetchInterval: 60_000 })
   const d = q.data
   const c = d?.collection
   const vu = d?.vulnerabilities
@@ -71,6 +73,51 @@ export function DashboardPage() {
           }
         />
       </section>
+      {vu && (
+        <section className="grid gap-4 sm:grid-cols-3" aria-label="Remediation">
+          <StatCard
+            label="Overdue"
+            value={vu.overdue ?? 'off'}
+            tone={vu.overdue ? 'destructive' : vu.overdue === null ? 'muted' : 'default'}
+            icon={<AlarmClock className="size-4" />}
+            hint={
+              vu.overdue === null ? (
+                <Link className="text-primary hover:underline" to="/settings">
+                  Due dates are switched off
+                </Link>
+              ) : (
+                <Link className="text-primary hover:underline" to="/security?due=overdue&sort=due">
+                  Review overdue
+                </Link>
+              )
+            }
+          />
+          <StatCard
+            label="Due within 7 days"
+            value={vu.due_7d ?? 'off'}
+            tone={vu.due_7d ? 'warning' : vu.due_7d === null ? 'muted' : 'default'}
+            icon={<CalendarClock className="size-4" />}
+            hint={
+              vu.due_7d !== null ? (
+                <Link className="text-primary hover:underline" to="/security?due=week&sort=due">
+                  Plan
+                </Link>
+              ) : undefined
+            }
+          />
+          <StatCard
+            label="Likely exploited soon (EPSS ≥ 10 %)"
+            value={vu.high_epss}
+            tone={vu.high_epss > 0 ? 'warning' : 'default'}
+            icon={<Gauge className="size-4" />}
+            hint={
+              <Link className="text-primary hover:underline" to="/security?min_epss=0.1&sort=epss">
+                Review
+              </Link>
+            }
+          />
+        </section>
+      )}
       <p className="-mt-3 text-xs text-muted-foreground">
         Vulnerability counts include only CVEs matched to your monitored products as confirmed or potential;
         CVEs you marked as patched, not affected or risk accepted are not counted.
@@ -84,6 +131,42 @@ export function DashboardPage() {
           </>
         )}
       </p>
+      {d?.tenant?.has_data && (
+        <section className="grid gap-4 sm:grid-cols-3" aria-label="Microsoft 365 tenant">
+          <StatCard
+            label="Active M365 service incidents"
+            value={d.tenant.active_incidents}
+            tone={d.tenant.active_incidents > 0 ? 'destructive' : 'default'}
+            icon={<Activity className="size-4" />}
+            hint={
+              <Link className="text-primary hover:underline" to="/tenant?active=true">
+                {d.tenant.active_advisories} advisor{d.tenant.active_advisories === 1 ? 'y' : 'ies'} · Service health
+              </Link>
+            }
+          />
+          <StatCard
+            label="Message center: action required (30 days)"
+            value={d.tenant.action_required_30d}
+            tone={d.tenant.action_required_30d > 0 ? 'warning' : 'default'}
+            icon={<Building2 className="size-4" />}
+            hint={
+              <Link className="text-primary hover:underline" to="/tenant?kind=message&action=true&sort=action">
+                {d.tenant.major_changes_30d} major change{d.tenant.major_changes_30d === 1 ? '' : 's'} recently · open
+              </Link>
+            }
+          />
+          <StatCard
+            label="CVEs on your devices (Defender)"
+            value={d.tenant.exposed_cves}
+            icon={<ShieldAlert className="size-4" />}
+            hint={
+              <Link className="text-primary hover:underline" to="/security?exposed=true">
+                Open the list
+              </Link>
+            }
+          />
+        </section>
+      )}
 
       {vu && vu.latest_exploited.length > 0 && (
         <Card>
@@ -209,6 +292,16 @@ export function DashboardPage() {
                 <CalendarClock className="size-4" /> Next scheduled
               </span>
               <span>{c ? formatDateTime(c.next_scheduled_at) : '…'}</span>
+            </div>
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-muted-foreground">Last backup</span>
+              {sys.data ? (
+                <Link to="/settings" className="hover:underline">
+                  <BackupBadge b={sys.data.backup} />
+                </Link>
+              ) : (
+                '…'
+              )}
             </div>
             {c && <p className="text-xs text-muted-foreground">Schedule: {c.schedule}</p>}
             {c?.last_run?.error_summary && <Alert>{c.last_run.error_summary}</Alert>}

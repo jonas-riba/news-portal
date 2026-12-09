@@ -73,8 +73,8 @@ Pulls `main`, rebuilds, restarts. The `pgdata` volume is kept; migrations run au
 
 - The app is served over **plain HTTP**: keep port 8000 reachable from your LAN/VPN only — do not
   forward it from the internet. Optionally restrict it with `ufw allow from 192.168.1.0/24 to any port 8000`.
-- For HTTPS without Coolify, put a reverse proxy (e.g. Caddy, or an existing one) in front and set
-  `COOKIE_SECURE=true`. Coolify will do this for you later.
+- **Recommended: switch to HTTPS** with the included Caddy overlay — one `.env` change, see
+  [https-standalone.md](https-standalone.md). Coolify will do this for you later.
 
 ## 8. Backups
 

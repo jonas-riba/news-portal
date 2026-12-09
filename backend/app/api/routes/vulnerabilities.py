@@ -12,8 +12,18 @@ from sqlalchemy import Select, case, exists, func, or_, select
 from sqlalchemy.orm import selectinload
 
 from app.api.deps import CurrentUser, DbDep, SettingsDep
-from app.models import User, Vulnerability, VulnerabilityHistory, VulnerabilityMatch, VulnerabilityTriage
-from app.vulns.triage import set_triage
+from app.models import (
+    DeviceExposure,
+    User,
+    Vulnerability,
+    VulnerabilityHistory,
+    VulnerabilityMatch,
+    VulnerabilityTriage,
+)
+from app.models.base import utcnow
+from app.vulns.epss import HIGH_EPSS
+from app.vulns.sla import due_date_expr, load_policy
+from app.vulns.triage import HANDLED, set_triage
 
 router = APIRouter(prefix="/api/vulnerabilities", tags=["vulnerabilities"])
 
@@ -57,6 +67,12 @@ class VulnOut(BaseModel):
     kev_date_added: date | None
     kev_due_date: date | None
     kev_ransomware: str | None
+    epss_score: float | None
+    epss_percentile: float | None
+    msrc_release: str | None
+    due_date: date | None = None
+    # Microsoft Defender: devices currently exposed (None = no Defender data for this CVE)
+    devices_exposed: int | None = None
     has_patch: bool
     patches: list[dict[str, Any]]
     sources: list[str]
@@ -97,11 +113,19 @@ def _triage_map(db, ids: list[int]) -> tuple[dict[int, VulnerabilityTriage], dic
     return {t.vulnerability_id: t for t in rows}, users
 
 
+def _exposure_map(db, cve_ids: list[str]) -> dict[str, DeviceExposure]:  # noqa: ANN001
+    if not cve_ids:
+        return {}
+    return {e.cve_id: e for e in db.scalars(select(DeviceExposure).where(DeviceExposure.cve_id.in_(cve_ids))).all()}
+
+
 def _out(
     v: Vulnerability,
     matches: list[VulnerabilityMatch],
     with_reasons: bool = False,
     triage: TriageOut | None = None,
+    due: date | None = None,
+    devices: int | None = None,
 ) -> VulnOut:
     ms = sorted(matches, key=lambda m: (-CONFIDENCE_RANK.get(m.confidence, 0), m.product.name))
     return VulnOut(
@@ -120,6 +144,12 @@ def _out(
         kev_date_added=v.kev_date_added,
         kev_due_date=v.kev_due_date,
         kev_ransomware=v.kev_ransomware,
+        epss_score=v.epss_score,
+        epss_percentile=v.epss_percentile,
+        msrc_release=v.msrc_release,
+        # Decided CVEs have no deadline any more.
+        due_date=due if triage is None or triage.status == "in_progress" else None,
+        devices_exposed=devices,
         has_patch=v.has_patch,
         patches=(v.patches or [])[:10],
         sources=v.sources or [],
@@ -151,6 +181,11 @@ def filtered(
     published_to: date | None,
     tz: str,
     triage: list[str] | None = None,
+    release: str | None = None,
+    min_epss: float | None = None,
+    due: str | None = None,
+    due_expr=None,
+    exposed: bool = False,
 ) -> Select:
     stmt = select(Vulnerability)
     match_cond = [VulnerabilityMatch.vulnerability_id == Vulnerability.id]
@@ -168,6 +203,20 @@ def filtered(
         stmt = stmt.where(Vulnerability.exploited.is_(True))
     if kev:
         stmt = stmt.where(Vulnerability.is_kev.is_(True))
+    if release:
+        stmt = stmt.where(Vulnerability.msrc_release == release)
+    if exposed:
+        stmt = stmt.where(exists().where(DeviceExposure.cve_id == Vulnerability.cve_id))
+    if min_epss:
+        stmt = stmt.where(Vulnerability.epss_score >= min_epss)
+    if due and due_expr is not None:
+        today = utcnow().astimezone(ZoneInfo(tz)).date()
+        limit = today if due == "overdue" else today + timedelta(days=7)
+        cmp = due_expr < limit if due == "overdue" else due_expr <= limit
+        handled = exists().where(
+            VulnerabilityTriage.vulnerability_id == Vulnerability.id, VulnerabilityTriage.status.in_(HANDLED)
+        )
+        stmt = stmt.where(cmp, ~handled)
     if triage:
         decided = select(VulnerabilityTriage.vulnerability_id).where(
             VulnerabilityTriage.status.in_([t for t in triage if t != "open"])
@@ -199,10 +248,15 @@ def list_vulnerabilities(
     published_from: date | None = None,
     published_to: date | None = None,
     triage: list[TriageStatus] = Query(default=[]),
-    sort: Literal["risk", "newest", "cvss"] = "risk",
+    release: str | None = Query(default=None, max_length=16),
+    min_epss: float | None = Query(default=None, ge=0, le=1),
+    due: Literal["overdue", "week"] | None = None,
+    exposed: bool = False,
+    sort: Literal["risk", "newest", "cvss", "epss", "due"] = "risk",
     page: int = Query(default=1, ge=1, le=10_000),
     page_size: int = Query(default=25, ge=1, le=100),
 ) -> VulnPage:
+    due_col = due_date_expr(load_policy(db), settings.scheduler_timezone)
     stmt = filtered(
         q=q,
         confidence=list(confidence),
@@ -214,20 +268,34 @@ def list_vulnerabilities(
         published_to=published_to,
         tz=settings.scheduler_timezone,
         triage=list(triage),
+        release=release,
+        min_epss=min_epss,
+        due=due,
+        due_expr=due_col,
+        exposed=exposed,
     )
     total = db.scalar(select(func.count()).select_from(stmt.subquery())) or 0
     newest = func.coalesce(Vulnerability.published_at, Vulnerability.first_seen_at).desc()
     order = {
+        # Exploited first, then likely to be exploited soon (EPSS ≥ 10 %), then severity.
         "risk": (
             Vulnerability.exploited.desc(),
+            (func.coalesce(Vulnerability.epss_score, 0) >= HIGH_EPSS).desc(),
             SEVERITY_RANK.desc(),
+            Vulnerability.epss_score.desc().nulls_last(),
             Vulnerability.cvss_score.desc().nulls_last(),
             newest,
         ),
         "newest": (newest, Vulnerability.id.desc()),
         "cvss": (Vulnerability.cvss_score.desc().nulls_last(), newest),
+        "epss": (Vulnerability.epss_score.desc().nulls_last(), newest),
+        "due": (due_col.asc().nulls_last(), SEVERITY_RANK.desc(), newest),
     }[sort]
-    vulns = db.scalars(stmt.order_by(*order).offset((page - 1) * page_size).limit(page_size)).all()
+    rows = db.execute(
+        stmt.add_columns(due_col.label("due")).order_by(*order).offset((page - 1) * page_size).limit(page_size)
+    ).all()
+    vulns = [r[0] for r in rows]
+    dues = {r[0].id: r[1] for r in rows}
     ids = [v.id for v in vulns]
     matches = (
         db.scalars(
@@ -242,12 +310,22 @@ def list_vulnerabilities(
     for m in matches:
         by_vuln.setdefault(m.vulnerability_id, []).append(m)
     tri, users = _triage_map(db, ids)
-    items = [_out(v, by_vuln.get(v.id, []), triage=_triage_out(tri.get(v.id), users)) for v in vulns]
+    exposure = _exposure_map(db, [v.cve_id for v in vulns])
+    items = [
+        _out(
+            v,
+            by_vuln.get(v.id, []),
+            triage=_triage_out(tri.get(v.id), users),
+            due=dues.get(v.id),
+            devices=exposure[v.cve_id].devices if v.cve_id in exposure else None,
+        )
+        for v in vulns
+    ]
     return VulnPage(items=items, total=total, page=page, page_size=page_size)
 
 
 @router.get("/{cve_id}")
-def get_vulnerability(cve_id: str, _: CurrentUser, db: DbDep) -> dict[str, Any]:
+def get_vulnerability(cve_id: str, _: CurrentUser, db: DbDep, settings: SettingsDep) -> dict[str, Any]:
     v = db.scalar(
         select(Vulnerability)
         .options(selectinload(Vulnerability.affected))
@@ -266,7 +344,16 @@ def get_vulnerability(cve_id: str, _: CurrentUser, db: DbDep) -> dict[str, Any]:
         .order_by(VulnerabilityHistory.changed_at.desc())
     ).all()
     tri, users = _triage_map(db, [v.id])
-    base = _out(v, list(matches), with_reasons=True, triage=_triage_out(tri.get(v.id), users)).model_dump()
+    due = db.scalar(select(due_date_expr(load_policy(db), settings.scheduler_timezone)).where(Vulnerability.id == v.id))
+    exposure = _exposure_map(db, [v.cve_id]).get(v.cve_id)
+    base = _out(
+        v,
+        list(matches),
+        with_reasons=True,
+        triage=_triage_out(tri.get(v.id), users),
+        due=due,
+        devices=exposure.devices if exposure else None,
+    ).model_dump()
     affected = [
         {
             "source": a.source,
@@ -297,6 +384,16 @@ def get_vulnerability(cve_id: str, _: CurrentUser, db: DbDep) -> dict[str, Any]:
         "references": v.references,
         "last_modified_at": v.last_modified_at,
         "affected": affected,
+        "defender": (
+            {
+                "devices": exposure.devices,
+                "products": exposure.products,
+                "fixing_kbs": exposure.fixing_kbs,
+                "updated_at": exposure.updated_at,
+            }
+            if exposure
+            else None
+        ),
         "history": [{"changed_at": h.changed_at, "source": h.source, "changes": h.changes} for h in history[:50]],
     }
 

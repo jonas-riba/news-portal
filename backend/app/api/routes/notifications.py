@@ -21,6 +21,7 @@ class NotificationConfig(BaseModel):
     portal_url: str = Field(default="", max_length=500)
     news: bool = True
     vulnerabilities: bool = True
+    tenant: bool = True
     incidents: Literal["dach", "all", "off"] = "dach"
 
 
@@ -50,8 +51,8 @@ def put_notifications(body: NotificationConfig, user: CurrentUser, db: DbDep, se
 
 
 @router.get("/preview")
-def preview(_: CurrentUser, db: DbDep) -> dict[str, Any]:
-    d = service.preview(db)
+def preview(_: CurrentUser, db: DbDep, settings: SettingsDep) -> dict[str, Any]:
+    d = service.preview(db, tz=settings.scheduler_timezone)
     return {**asdict(d), "headline": d.headline(), "empty": d.empty}
 
 

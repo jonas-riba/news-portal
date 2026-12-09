@@ -147,6 +147,57 @@ but offers no feed or public API (client-rendered app); it is not scraped.
   `smtplib` (STARTTLS/SSL with certificate verification). Titles from feeds are HTML-escaped in emails
   and stripped of Markdown link syntax in cards.
 
+### D15 — Prioritisation: EPSS, due dates, Patch Tuesday, version hints (M10/M12)
+- **EPSS** (`app/vulns/epss.py`): the daily FIRST.org CSV (≈3 MB gzip, one request) is applied to every
+  CVE in the database after KEV; only changed scores are written. "Highest risk first" sorts exploited
+  CVEs first, then EPSS ≥ 10 %, then severity, then EPSS and CVSS.
+- **Due dates** (`app/vulns/sla.py`) are computed in SQL, not stored: first relevant match date + days
+  per class (exploited / severity), optionally capped by CISA's KEV due date. Policy in `app_settings`
+  key `sla`. Decided CVEs have no deadline. The digest lists CVEs on the day they become overdue (each once).
+  The local date uses the zone's current UTC offset, so PostgreSQL builds without time-zone data work.
+- **Patch Tuesday**: each MSRC record carries its release document id (`msrc_release`, e.g. `2026-Nov`;
+  older records were backfilled from the month of first publication). `/api/patch-tuesday/{release}`
+  groups the relevant CVEs per product with the KB articles and fixed builds of the matching MSRC
+  product variants and the triage progress.
+- **Version hints** (`app/vulns/version_hints.py`): per release line, the newest fixed build from MSRC
+  and the newest "fixed in" version from NVD ranges — one click in the product dialog enters it as a
+  deployed version, which lets the existing matcher confirm or rule out matches.
+
+### D16 — Operations: HTTPS, backup monitoring, retention (M11)
+- **HTTPS on the standalone VM**: `docker-compose.https.yml` adds Caddy (internal CA or Let's Encrypt)
+  and stops publishing port 8000. The scripts take `COMPOSE_FILE` from `.env`, so one line switches the
+  whole tool chain.
+- **Backups**: `scripts/backup.sh` writes `app_settings["backup.last"]` via `psql` in the db container
+  after the dump was verified. The portal shows its age; once a backup was recorded, a stale one
+  (`BACKUP_MAX_AGE_HOURS`) is added as a warning to every digest.
+- **Retention** (`app/services/maintenance.py`, off by default): deletes news (not bookmarked) and
+  cyberattack entries older than the configured days at the end of each run; collectors skip items older
+  than the same limit so they are not collected again. Run history older than 400 days is always
+  removed. Vulnerability data is never pruned.
+
+### D17 — Microsoft 365 tenant and Entra ID sign-in (M13)
+- **One app registration, client credentials** (`app/integrations/microsoft.py`): tokens per scope
+  (Graph, Defender) cached in memory until shortly before expiry; `@odata.nextLink` is followed only on the
+  same host; a 403 names the missing permission. Everything is optional and read-only; without
+  `MS_*` settings the steps are skipped and the UI explains the setup ([microsoft-tenant.md](microsoft-tenant.md)).
+- **Switches** in `app_settings["tenant"]` (Service health, Message center, Intune versions, Defender —
+  Defender off by default). Each is its own run step with its own failure isolation.
+- **Service communications** are upserted into `tenant_items` (kind `issue` / `message`, unique per kind
+  and Graph id). The digest gets new unresolved incidents and major / action-required / high-severity
+  messages, once each.
+- **Intune versions** replace `deployed_versions` of products with `version_source = intune` (OS builds
+  limited to the product's MSRC release lines, discovered apps by name pattern) and keep device counts
+  per version. The existing version-aware matcher does the rest.
+- **Defender exposure** (`device_exposure`, one row per CVE: device count, product names, fixing KBs — no
+  device names) is replaced on every sync. A CVE Defender reports for a product that matches one of the
+  inventory's names upgrades the match to *confirmed*; unknown CVEs are enriched from NVD (max. 40 per run).
+- **Sign in with Microsoft** (`app/services/entra.py`): authorization code flow with PKCE, nonce and an
+  HMAC-signed short-lived flow cookie; the ID token is verified (RS256 via the tenant's JWKS, issuer,
+  audience, `tid`). App roles map to `admin` / `viewer`; users are keyed by the Entra object id and get
+  the normal portal session. Viewers are read-only, enforced in `get_current_session` for every
+  non-GET request outside auth, news read-state/bookmarks and saved views. The local admin remains as
+  break-glass access.
+
 ## 3. Module layout (backend)
 
 ```

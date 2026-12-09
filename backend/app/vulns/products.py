@@ -36,6 +36,11 @@ def validate_product(data: dict[str, Any]) -> None:
     bad = [v for v in data.get("deployed_versions") or [] if parse_version(v) is None]
     if bad:
         raise ValueError(f"Versions must contain numbers (e.g. 10.0.26100.4652): {', '.join(bad)}")
+    if data.get("version_source") == "intune" and not data.get("intune_patterns"):
+        raise ValueError("Versions from Intune need at least one Intune pattern, e.g. os:Windows or Google Chrome.")
+    bad = [p for p in data.get("intune_patterns") or [] if p.startswith("os:") and not p[3:].strip()]
+    if bad:
+        raise ValueError("An os: pattern needs an operating system name, e.g. os:Windows.")
 
 
 def default_seed_file() -> Path:

@@ -35,6 +35,23 @@ def _cve_line(v: dict[str, Any]) -> str:
     return f"{v['cve_id']} ({sev}{score}{', ' + ', '.join(flags) if flags else ''}{due}) — {v['title']} [{products}]"
 
 
+def _overdue_line(v: dict[str, Any]) -> str:
+    sev = SEVERITY.get(v["severity"], v["severity"])
+    return f"{v['cve_id']} ({sev}) — due {v['due_date']} — {v['title']}"
+
+
+def _tenant_line(t: dict[str, Any]) -> str:
+    services = ", ".join(t["services"][:2])
+    if t["kind"] == "issue":
+        return f"Service incident {t['external_id']} ({services}): {t['title']}" + (
+            f" — {t['status']}" if t.get("status") else ""
+        )
+    flags = [x for x in ("major change" if t.get("is_major_change") else None, t.get("severity")) if x]
+    flags = [f for f in flags if f != "normal"]
+    action = f" — action required by {t['action_required_by']}" if t.get("action_required_by") else ""
+    return f"{t['external_id']} ({services}): {t['title']}{' [' + ', '.join(flags) + ']' if flags else ''}{action}"
+
+
 def _incident_line(i: dict[str, Any]) -> str:
     kind = {"breach": "data breach", "ransomware": "ransomware claim (unverified)", "attack": "cyberattack"}[i["kind"]]
     extra = ", ".join(x for x in (i.get("country"), i.get("threat_actor")) if x)
@@ -63,6 +80,20 @@ def render_text(d: Digest, portal_url: str, problem: str | None = None) -> str:
                 out.append(f"  {link}")
         if d.more.get("vulnerabilities"):
             out.append(f"  … and {d.more['vulnerabilities']} more")
+        out.append("")
+    if d.overdue:
+        out.append("Now overdue (remediation due date passed)")
+        for v in d.overdue:
+            out.append(f"- {_overdue_line(v)}")
+        if d.more.get("overdue"):
+            out.append(f"  … and {d.more['overdue']} more")
+        out.append("")
+    if d.tenant:
+        out.append("Your Microsoft 365 tenant")
+        for t in d.tenant:
+            out.append(f"- {_tenant_line(t)}")
+        if d.more.get("tenant"):
+            out.append(f"  … and {d.more['tenant']} more")
         out.append("")
     if d.news:
         out.append("Important news")
@@ -111,6 +142,19 @@ def render_html(d: Digest, portal_url: str, problem: str | None = None) -> str:
         d.more.get("vulnerabilities", 0),
     )
     section(
+        "Now overdue (remediation due date passed)",
+        [
+            f"<li>{a(_portal_link(portal_url, f'/security?q={quote(v["cve_id"])}'), _overdue_line(v))}</li>"
+            for v in d.overdue
+        ],
+        d.more.get("overdue", 0),
+    )
+    section(
+        "Your Microsoft 365 tenant",
+        [f"<li>{a(_portal_link(portal_url, '/tenant'), _tenant_line(t))}</li>" for t in d.tenant],
+        d.more.get("tenant", 0),
+    )
+    section(
         "Important news",
         [f"<li>[{e(x['importance'])}] {a(x['url'], x['title'])} ({e(x['source'])})</li>" for x in d.news],
         d.more.get("news", 0),
@@ -154,6 +198,16 @@ def adaptive_card(d: Digest, portal_url: str, problem: str | None = None) -> dic
         "Vulnerabilities affecting your products",
         [link(_portal_link(portal_url, f"/security?q={quote(v['cve_id'])}"), _cve_line(v)) for v in d.vulnerabilities],
         d.more.get("vulnerabilities", 0),
+    )
+    section(
+        "Now overdue (remediation due date passed)",
+        [link(_portal_link(portal_url, f"/security?q={quote(v['cve_id'])}"), _overdue_line(v)) for v in d.overdue],
+        d.more.get("overdue", 0),
+    )
+    section(
+        "Your Microsoft 365 tenant",
+        [link(_portal_link(portal_url, "/tenant"), _tenant_line(t)) for t in d.tenant],
+        d.more.get("tenant", 0),
     )
     section(
         "Important news",

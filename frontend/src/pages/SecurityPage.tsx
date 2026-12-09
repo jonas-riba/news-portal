@@ -1,14 +1,15 @@
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { ExternalLink, RefreshCw, Search, X } from 'lucide-react'
 import { type FormEvent, useEffect, useState } from 'react'
-import { useSearchParams } from 'react-router'
+import { Link, useSearchParams } from 'react-router'
 import { EmptyState, PageHeader, Select } from '@/components/common'
-import { ConfidenceBadge, ExploitBadges, SeverityBadge, TRIAGE, TriageBadge } from '@/components/vuln'
+import { ConfidenceBadge, DevicesBadge, DueBadge, EpssBadge, ExploitBadges, HIGH_EPSS, SeverityBadge, TRIAGE, TriageBadge } from '@/components/vuln'
 import { Button } from '@/components/ui/button'
 import { Alert, Badge, Card } from '@/components/ui/card'
 import { Input, Label } from '@/components/ui/form'
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/overlay'
-import { ApiError, api, type Product, type TriageStatus, type VulnDetail, type VulnPage } from '@/lib/api'
+import { ApiError, api, isAdmin, type Product, type TriageStatus, type VulnDetail, type VulnPage } from '@/lib/api'
+import { useAuth } from '@/lib/auth'
 import { cn, formatDateTime, safeHref } from '@/lib/utils'
 
 const PAGE_SIZE = 25
@@ -125,6 +126,7 @@ function Chip({ on, onClick, children }: { on: boolean; onClick: () => void; chi
 }
 
 function VulnDetailDialog({ cve, onClose }: { cve: string; onClose: () => void }) {
+  const { user } = useAuth()
   const q = useQuery({ queryKey: ['vulnerability', cve], queryFn: () => api<VulnDetail>(`/api/vulnerabilities/${cve}`) })
   const v = q.data
   return (
@@ -142,6 +144,9 @@ function VulnDetailDialog({ cve, onClose }: { cve: string; onClose: () => void }
               {v.msrc_severity && <Badge variant="outline">MSRC: {v.msrc_severity}</Badge>}
               {v.impact && <Badge variant="outline">{v.impact}</Badge>}
               <ExploitBadges exploited={v.exploited} isKev={v.is_kev} disclosed={v.publicly_disclosed} />
+              <EpssBadge score={v.epss_score} percentile={v.epss_percentile} />
+              <DueBadge due={v.due_date} />
+              <DevicesBadge count={v.defender?.devices} />
               {v.has_patch ? <Badge variant="success">Patch available</Badge> : <Badge variant="outline">No patch listed</Badge>}
             </div>
             {v.is_kev && (
@@ -150,7 +155,36 @@ function VulnDetailDialog({ cve, onClose }: { cve: string; onClose: () => void }
                 {v.kev_required_action && <div className="mt-1">Required action: {v.kev_required_action}</div>}
               </Alert>
             )}
-            <TriageEditor key={v.triage?.updated_at ?? 'open'} cve={v.cve_id} current={v.triage} />
+            {isAdmin(user) ? (
+              <TriageEditor key={v.triage?.updated_at ?? 'open'} cve={v.cve_id} current={v.triage} />
+            ) : (
+              <div className="flex flex-wrap items-center gap-2 rounded-md border p-3">
+                <span className="font-medium">Triage</span>
+                <TriageBadge triage={v.triage} />
+                {v.triage?.note && <span className="text-muted-foreground">{v.triage.note}</span>}
+              </div>
+            )}
+            {v.defender && (
+              <section className="rounded-md border p-3">
+                <h4 className="mb-1 font-medium">On your devices (Microsoft Defender)</h4>
+                <p className="text-xs">
+                  {v.defender.devices} device{v.defender.devices === 1 ? '' : 's'} exposed
+                  {v.defender.fixing_kbs.length > 0 && ` · fixed by ${v.defender.fixing_kbs.join(', ')}`}
+                </p>
+                {v.defender.products.length > 0 && (
+                  <ul className="mt-1 grid gap-0.5 text-xs">
+                    {v.defender.products.map((p) => (
+                      <li key={`${p.vendor}/${p.name}`}>
+                        <span className="font-mono">{p.name}</span>
+                        {p.vendor && <span className="text-muted-foreground"> ({p.vendor})</span>} — {p.devices} device{p.devices === 1 ? '' : 's'}
+                        {p.versions.length > 0 && <span className="text-muted-foreground"> · {p.versions.join(', ')}</span>}
+                      </li>
+                    ))}
+                  </ul>
+                )}
+                <p className="mt-1 text-xs text-muted-foreground">As of {formatDateTime(v.defender.updated_at)}. Device names are not stored.</p>
+              </section>
+            )}
             {v.description && <p className="whitespace-pre-line text-muted-foreground">{v.description}</p>}
             <dl className="grid grid-cols-[max-content_1fr] gap-x-4 gap-y-1 text-xs">
               <dt className="text-muted-foreground">Published</dt>
@@ -167,6 +201,31 @@ function VulnDetailDialog({ cve, onClose }: { cve: string; onClose: () => void }
                 <>
                   <dt className="text-muted-foreground">Weakness</dt>
                   <dd>{v.cwes.join(', ')}</dd>
+                </>
+              )}
+              {v.epss_score != null && (
+                <>
+                  <dt className="text-muted-foreground">EPSS</dt>
+                  <dd>
+                    {(v.epss_score * 100).toFixed(2)} % chance of exploitation activity in the next 30 days
+                    {v.epss_percentile != null && ` · percentile ${(v.epss_percentile * 100).toFixed(1)}`}
+                  </dd>
+                </>
+              )}
+              {v.due_date && (
+                <>
+                  <dt className="text-muted-foreground">Remediation due</dt>
+                  <dd>{v.due_date}</dd>
+                </>
+              )}
+              {v.msrc_release && (
+                <>
+                  <dt className="text-muted-foreground">Microsoft release</dt>
+                  <dd>
+                    <Link className="text-primary hover:underline" to={`/patch-tuesday?release=${encodeURIComponent(v.msrc_release)}`} onClick={onClose}>
+                      {v.msrc_release}
+                    </Link>
+                  </dd>
                 </>
               )}
               <dt className="text-muted-foreground">Sources</dt>
@@ -292,6 +351,8 @@ function VulnDetailDialog({ cve, onClose }: { cve: string; onClose: () => void }
 }
 
 export function SecurityPage() {
+  const { user } = useAuth()
+  const admin = isAdmin(user)
   const [params, setParams] = useSearchParams()
   const [search, setSearch] = useState(params.get('q') ?? '')
   const [open, setOpen] = useState<string | null>(null)
@@ -363,6 +424,13 @@ export function SecurityPage() {
             <option value="risk">Highest risk first</option>
             <option value="newest">Newest first</option>
             <option value="cvss">Highest CVSS first</option>
+            <option value="epss">Highest EPSS first</option>
+            <option value="due">Due date (soonest first)</option>
+          </Select>
+          <Select aria-label="Deadline" value={params.get('due') ?? ''} onChange={(e) => set('due', e.target.value || null)}>
+            <option value="">Any deadline</option>
+            <option value="overdue">Overdue</option>
+            <option value="week">Due within 7 days (incl. overdue)</option>
           </Select>
           <label className="flex items-center gap-1.5 text-sm">
             <span className="text-muted-foreground">Published from</span>
@@ -371,6 +439,27 @@ export function SecurityPage() {
           <Button variant={params.get('exploited') === 'true' ? 'default' : 'outline'} size="sm" onClick={() => set('exploited', params.get('exploited') === 'true' ? null : 'true')}>
             Exploited only
           </Button>
+          <Button
+            variant={params.get('min_epss') ? 'default' : 'outline'}
+            size="sm"
+            title="EPSS ≥ 10 %: likely to be exploited in the next 30 days"
+            onClick={() => set('min_epss', params.get('min_epss') ? null : String(HIGH_EPSS))}
+          >
+            EPSS ≥ 10 %
+          </Button>
+          <Button
+            variant={params.get('exposed') === 'true' ? 'default' : 'outline'}
+            size="sm"
+            title="CVEs Microsoft Defender reports on devices in your tenant"
+            onClick={() => set('exposed', params.get('exposed') === 'true' ? null : 'true')}
+          >
+            On my devices
+          </Button>
+          {params.get('release') && (
+            <Button variant="secondary" size="sm" onClick={() => set('release', null)} title="Remove release filter">
+              Release {params.get('release')} <X />
+            </Button>
+          )}
           {anyFilter && (
             <Button variant="ghost" size="sm" onClick={() => setParams(new URLSearchParams(), { replace: true })}>
               <X /> Clear filters
@@ -404,7 +493,7 @@ export function SecurityPage() {
       <div className="flex items-center justify-between text-sm text-muted-foreground">
         <span>{data ? `${data.total} vulnerabilit${data.total === 1 ? 'y' : 'ies'}` : 'Loading…'}</span>
         <span className="flex items-center gap-3">
-          {data && data.items.length > 0 && (
+          {admin && data && data.items.length > 0 && (
             <button
               type="button"
               className="text-primary hover:underline"
@@ -416,7 +505,7 @@ export function SecurityPage() {
           {vulns.isFetching && <RefreshCw className="size-4 animate-spin" />}
         </span>
       </div>
-      {selected.length > 0 && <BulkBar selected={selected} onDone={() => setSelected([])} />}
+      {admin && selected.length > 0 && <BulkBar selected={selected} onDone={() => setSelected([])} />}
       {data && data.items.length === 0 && (
         <EmptyState title="No matching vulnerabilities">
           {anyFilter ? 'Try other filters.' : 'Nothing matched yet — vulnerabilities are collected with the daily run (or “Run collection now”).'}
@@ -426,21 +515,26 @@ export function SecurityPage() {
       <div className="grid gap-2">
         {data?.items.map((v) => (
           <Card key={v.cve_id} className="flex items-stretch p-0">
-            <label className="flex cursor-pointer items-start py-4 pl-4">
-              <input
-                type="checkbox"
-                className="mt-0.5 size-4 accent-primary"
-                aria-label={`Select ${v.cve_id}`}
-                checked={selected.includes(v.cve_id)}
-                onChange={() => setSelected(toggle(selected, v.cve_id))}
-              />
-            </label>
+            {admin && (
+              <label className="flex cursor-pointer items-start py-4 pl-4">
+                <input
+                  type="checkbox"
+                  className="mt-0.5 size-4 accent-primary"
+                  aria-label={`Select ${v.cve_id}`}
+                  checked={selected.includes(v.cve_id)}
+                  onChange={() => setSelected(toggle(selected, v.cve_id))}
+                />
+              </label>
+            )}
             <button type="button" onClick={() => setOpen(v.cve_id)} className="grid min-w-0 flex-1 gap-2 p-4 text-left hover:bg-accent/40">
               <div className="flex flex-wrap items-center gap-2">
                 <span className="font-mono text-sm font-semibold">{v.cve_id}</span>
                 <TriageBadge triage={v.triage} />
                 <SeverityBadge severity={v.severity} score={v.cvss_score} />
                 <ExploitBadges exploited={v.exploited} isKev={v.is_kev} disclosed={v.publicly_disclosed} />
+                <EpssBadge score={v.epss_score} percentile={v.epss_percentile} />
+                <DueBadge due={v.due_date} />
+                <DevicesBadge count={v.devices_exposed} />
                 {v.has_patch ? <Badge variant="success">Patch</Badge> : <Badge variant="outline">No patch listed</Badge>}
                 <span className="ml-auto text-xs text-muted-foreground">{formatDateTime(v.published_at ?? v.first_seen_at)}</span>
               </div>

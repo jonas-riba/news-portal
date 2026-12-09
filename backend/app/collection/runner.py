@@ -24,14 +24,18 @@ from app.collectors.rss import collect_rss
 from app.config import get_settings
 from app.db import LOCK_COLLECTION_RUN, get_lock_engine, new_session, try_advisory_lock
 from app.incidents.collect import collect_incident_source
-from app.models import CollectionRun, CollectionRunStep, Source
+from app.integrations import tenant
+from app.integrations.microsoft import MicrosoftClient
+from app.models import CollectionRun, CollectionRunStep, DeviceExposure, Product, Source
 from app.models.base import utcnow
 from app.news.ingest import ingest_items
 from app.notify.service import notify_after_run
+from app.services.maintenance import apply_retention
+from app.vulns.epss import collect_epss
 from app.vulns.kev import collect_kev
 from app.vulns.matching import rematch
 from app.vulns.msrc import collect_msrc
-from app.vulns.nvd import collect_nvd, enrich_kev
+from app.vulns.nvd import collect_nvd, enrich_cves, enrich_kev
 from app.vulns.store import UpsertCounts
 from app.vulns.triage import reopen_on_escalation
 
@@ -175,10 +179,18 @@ def _vuln_step(
         if isinstance(result, UpsertCounts):
             step.items_seen, step.items_new, step.items_updated = result.seen, result.new, result.updated
             stats[name] = {"seen": result.seen, "new": result.new, "updated": result.updated, "skipped": result.skipped}
-        elif isinstance(result, dict):
+        elif isinstance(result, dict) and "scored" in result:  # EPSS
+            stats[name] = result
+            step.items_seen, step.items_updated = result["scored"], result["updated"]
+        elif isinstance(result, dict) and "confirmed" in result:  # matching
             stats[name] = result
             step.items_new = int(result.get("confirmed", 0)) + int(result.get("potential", 0))
             step.items_seen = step.items_new + int(result.get("unconfirmed", 0))
+        elif isinstance(result, dict):  # tenant sync, retention, …
+            stats[name] = result
+            step.items_seen = int(result.get("seen", 0))
+            step.items_new = int(result.get("new", 0))
+            step.items_updated = int(result.get("updated", 0))
     except Exception as e:  # noqa: BLE001
         db.rollback()
         step = db.get(CollectionRunStep, step.id)
@@ -255,7 +267,27 @@ def execute_run(run_id: int, fetcher_factory: Callable[..., Fetcher] = Fetcher) 
                     step.finished_at = utcnow()
                     db.commit()
 
-            # Steps 4–7: vulnerabilities, then matching against the inventory
+            # Microsoft 365 tenant: Service health + Message center (optional, read-only)
+            switches = tenant.load_switches(db)
+            ms_fetcher = (
+                fetcher_factory(min_interval=0.2, timeout=60.0, max_bytes=64 * 1024 * 1024)
+                if settings.microsoft_configured
+                else None
+            )
+            ms = MicrosoftClient(settings, ms_fetcher) if ms_fetcher is not None else None
+            if ms is not None and (switches["service_health"] or switches["message_center"]):
+                _vuln_step(
+                    db,
+                    run,
+                    "m365-service",
+                    lambda: tenant.sync_service_announcements(
+                        db, ms, issues=switches["service_health"], messages=switches["message_center"]
+                    ),
+                    vuln_failures,
+                    vuln_stats,
+                )
+
+            # Steps 4–8: vulnerabilities (MSRC, NVD, KEV, EPSS), then matching against the inventory
             nvd_interval = 0.7 if settings.nvd_api_key else 6.5  # NVD: 50 vs 5 requests per 30 s
             api_key = settings.nvd_api_key.get_secret_value() if settings.nvd_api_key else None
             with (
@@ -289,6 +321,40 @@ def execute_run(run_id: int, fetcher_factory: Callable[..., Fetcher] = Fetcher) 
                 _vuln_step(
                     db, run, "nvd-kev", lambda: enrich_kev(db, nvd_fetcher, api_key=api_key), vuln_failures, vuln_stats
                 )
+                _vuln_step(db, run, "epss", lambda: collect_epss(db, big), vuln_failures, vuln_stats)
+                if (
+                    ms is not None
+                    and switches["intune_versions"]
+                    and db.scalar(
+                        select(Product.id).where(Product.version_source == "intune", Product.enabled.is_(True)).limit(1)
+                    )
+                ):
+                    _vuln_step(
+                        db, run, "intune", lambda: tenant.sync_intune_versions(db, ms), vuln_failures, vuln_stats
+                    )
+                if ms is not None and switches["defender"]:
+                    _vuln_step(db, run, "defender", lambda: tenant.sync_defender(db, ms), vuln_failures, vuln_stats)
+                    if "defender" in vuln_stats:  # records for exposed CVEs the portal does not know yet
+                        _vuln_step(
+                            db,
+                            run,
+                            "nvd-defender",
+                            lambda: enrich_cves(
+                                db,
+                                nvd_fetcher,
+                                [
+                                    e.cve_id
+                                    for e in db.scalars(
+                                        select(DeviceExposure).order_by(DeviceExposure.devices.desc())
+                                    ).all()
+                                ],
+                                api_key=api_key,
+                            ),
+                            vuln_failures,
+                            vuln_stats,
+                        )
+            if ms_fetcher is not None:
+                ms_fetcher.close()
             _vuln_step(
                 db,
                 run,
@@ -298,10 +364,12 @@ def execute_run(run_id: int, fetcher_factory: Callable[..., Fetcher] = Fetcher) 
                 vuln_stats,
             )
 
+            _vuln_step(db, run, "retention", lambda: apply_retention(db), vuln_failures, vuln_stats)
+
             failed_news = totals["failed_sources"]
             failed_incidents = incident_totals["failed_sources"]
             failures = failed_news + failed_incidents + len(vuln_failures)
-            total_steps = totals["sources"] + incident_totals["sources"] + 5
+            total_steps = totals["sources"] + incident_totals["sources"] + len(vuln_stats) + len(vuln_failures)
             run.status = "succeeded" if failures == 0 else ("failed" if failures == total_steps else "partial")
             parts = []
             if failed_news:

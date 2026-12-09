@@ -2,10 +2,11 @@
 
 from app.models.base import Base
 from app.models.collection import CollectionRun, CollectionRunStep
-from app.models.identity import ROLE_ADMIN, LoginAttempt, User, UserSession
+from app.models.identity import ROLE_ADMIN, ROLE_VIEWER, LoginAttempt, User, UserSession
 from app.models.incidents import Incident
 from app.models.news import Article, ArticleUserState, Source
 from app.models.system import AppSetting, WorkerHeartbeat
+from app.models.tenant import DeviceExposure, TenantItem
 from app.models.vuln import (
     CollectorState,
     Product,
@@ -18,6 +19,7 @@ from app.models.vuln import (
 
 __all__ = [
     "ROLE_ADMIN",
+    "ROLE_VIEWER",
     "AppSetting",
     "Article",
     "ArticleUserState",
@@ -25,10 +27,12 @@ __all__ = [
     "CollectionRun",
     "CollectionRunStep",
     "CollectorState",
+    "DeviceExposure",
     "Incident",
     "LoginAttempt",
     "Product",
     "Source",
+    "TenantItem",
     "User",
     "UserSession",
     "Vulnerability",

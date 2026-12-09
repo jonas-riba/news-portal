@@ -28,6 +28,7 @@ from app.collectors.rss import collect_rss
 from app.models import Incident, Source
 from app.models.base import utcnow
 from app.news.text import html_to_text, is_web_url, summarize
+from app.services.maintenance import load_retention
 
 log = logging.getLogger(__name__)
 
@@ -254,6 +255,9 @@ def collect_incident_source(
 ) -> dict[str, int]:
     now = now or utcnow()
     max_age = int((source.fetch_config or {}).get("max_age_days") or 365)
+    policy = load_retention(db)
+    if policy["enabled"]:  # never collect what retention would delete again
+        max_age = min(max_age, int(policy["incidents_days"]))
     skipped = 0
     if source.kind == "rss":
         items, skipped, res = items_from_rss(source, fetcher, max_age, now)

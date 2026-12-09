@@ -1,0 +1,13 @@
+# Caddy reverse proxy for the standalone HTTPS setup (docker-compose.https.yml).
+# SITE_ADDRESS and CADDY_TLS come from the environment (.env); see docs/https-standalone.md.
+{
+	# No admin API inside the container network.
+	admin off
+}
+
+{$SITE_ADDRESS} {
+	# "internal" = Caddy's local CA (LAN names and IP addresses); an email address = Let's Encrypt.
+	tls {$CADDY_TLS}
+	encode zstd gzip
+	reverse_proxy web:8000
+}

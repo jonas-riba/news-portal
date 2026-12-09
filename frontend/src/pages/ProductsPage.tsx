@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { Cloud, Pencil, Plus, Trash2 } from 'lucide-react'
+import { Cloud, MonitorSmartphone, Pencil, Plus, Trash2 } from 'lucide-react'
 import { type FormEvent, useState } from 'react'
 import { Link } from 'react-router'
 import { PageHeader, Switch } from '@/components/common'
@@ -8,7 +8,10 @@ import { Button } from '@/components/ui/button'
 import { Alert, Badge, Card } from '@/components/ui/card'
 import { Input, Label } from '@/components/ui/form'
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/overlay'
-import { ApiError, api, type Confidence, type Product } from '@/lib/api'
+import { ApiError, api, type Confidence, isAdmin, type Product, type VersionHint, type VersionHints } from '@/lib/api'
+
+import { useAuth } from '@/lib/auth'
+import { formatDateTime } from '@/lib/utils'
 
 const lines = (s: string) =>
   s
@@ -25,6 +28,8 @@ interface Form {
   versions: string
   cloud: boolean
   notes: string
+  intune: boolean
+  intunePatterns: string
 }
 
 const toForm = (p: Product | null): Form => ({
@@ -36,6 +41,8 @@ const toForm = (p: Product | null): Form => ({
   versions: p?.deployed_versions.join('\n') ?? '',
   cloud: p?.is_cloud_service ?? false,
   notes: p?.notes ?? '',
+  intune: p?.version_source === 'intune',
+  intunePatterns: p?.intune_patterns.join('\n') ?? '',
 })
 
 function Area({ id, label, help, value, onChange }: { id: string; label: string; help: string; value: string; onChange: (v: string) => void }) {
@@ -54,6 +61,59 @@ function Area({ id, label, help, value, onChange }: { id: string; label: string;
   )
 }
 
+/** Replace versions of the same release line (all parts but the last) with `version`. */
+export function withVersion(current: string, version: string): string {
+  const lineOf = (v: string) => v.split('.').slice(0, -1).join('.')
+  const kept = lines(current).filter((v) => lineOf(v) !== lineOf(version) || v.split('.').length !== version.split('.').length)
+  return [...kept, version].join('\n')
+}
+
+function HintList({ title, hints, onUse }: { title: string; hints: VersionHint[]; onUse: (v: string) => void }) {
+  if (!hints.length) return null
+  return (
+    <div className="grid gap-1">
+      <div className="text-xs font-medium">{title}</div>
+      <ul className="grid gap-1">
+        {hints.map((h) => (
+          <li key={h.line} className="flex flex-wrap items-center gap-2 rounded-md border px-2 py-1 text-xs">
+            <span className="font-mono">{h.latest_fixed}</span>
+            {h.kb_articles?.map((kb) => (
+              <Badge key={kb} variant="outline">
+                {kb}
+              </Badge>
+            ))}
+            <span className="min-w-0 flex-1 truncate text-muted-foreground">
+              {h.products?.join(', ') ?? `${h.cves} CVE range${h.cves === 1 ? '' : 's'}, e.g. ${h.example_cve}`}
+              {h.release && ` · ${h.release}`}
+            </span>
+            <Button type="button" size="sm" variant="outline" onClick={() => onUse(h.latest_fixed)}>
+              Use
+            </Button>
+          </li>
+        ))}
+      </ul>
+    </div>
+  )
+}
+
+function VersionSuggestions({ productId, onUse }: { productId: number; onUse: (v: string) => void }) {
+  const q = useQuery({ queryKey: ['version-hints', productId], queryFn: () => api<VersionHints>(`/api/products/${productId}/version-hints`) })
+  if (!q.data || (!q.data.msrc.length && !q.data.nvd.length)) return null
+  return (
+    <details className="rounded-md border bg-muted/30 p-2.5" open>
+      <summary className="cursor-pointer text-sm font-medium">Suggested versions (latest fixed builds known to MSRC / NVD)</summary>
+      <p className="mt-1 text-xs text-muted-foreground">
+        If your devices are fully patched, they run at least these builds. “Use” replaces the version of the same release line. Matching then rules
+        out every CVE fixed at or below that build — and confirms the ones above it.
+      </p>
+      <div className="mt-2 grid gap-2">
+        <HintList title="Microsoft (MSRC fixed builds)" hints={q.data.msrc} onUse={onUse} />
+        <HintList title="NVD (“fixed in” versions)" hints={q.data.nvd} onUse={onUse} />
+      </div>
+    </details>
+  )
+}
+
 function ProductDialog({ product, onClose }: { product: Product | null; onClose: () => void }) {
   const qc = useQueryClient()
   const [f, setF] = useState<Form>(toForm(product))
@@ -69,6 +129,8 @@ function ProductDialog({ product, onClose }: { product: Product | null; onClose:
         deployed_versions: lines(f.versions),
         is_cloud_service: f.cloud,
         notes: f.notes,
+        version_source: f.intune ? 'intune' : 'manual',
+        intune_patterns: lines(f.intunePatterns),
       }
       return product ? api<Product>(`/api/products/${product.id}`, { method: 'PATCH', json: body }) : api<Product>('/api/products', { json: body })
     },
@@ -108,8 +170,22 @@ function ProductDialog({ product, onClose }: { product: Product | null; onClose:
               <Input id="p-vendor" value={f.vendor} onChange={(e) => set('vendor')(e.target.value)} />
             </div>
           </div>
-          <Area id="p-versions" label="Deployed versions / builds" value={f.versions} onChange={set('versions')}
+          <label className="flex items-start gap-2 text-sm">
+            <Switch label="Take deployed versions from Intune" checked={f.intune} onChange={(v) => setF({ ...f, intune: v })} />
+            <span>
+              Take deployed versions from Intune
+              <span className="block text-xs text-muted-foreground">
+                Filled by the daily run when the Microsoft 365 tenant connection is configured (Settings). Manual entries below are then replaced.
+              </span>
+            </span>
+          </label>
+          {f.intune && (
+            <Area id="p-intune" label="Intune patterns" value={f.intunePatterns} onChange={set('intunePatterns')}
+              help="One per line. os:Windows reads OS builds of managed devices (limited to this product's release lines); anything else is an app name pattern from Intune's discovered apps, e.g. Google Chrome or 7-Zip*." />
+          )}
+          <Area id="p-versions" label={f.intune ? 'Deployed versions / builds (from Intune)' : 'Deployed versions / builds'} value={f.versions} onChange={set('versions')}
             help="One per line, e.g. 10.0.26100.4652 or 131.0.6778.86. With versions, matches can be confirmed — or ruled out when you are patched." />
+          {product && !f.intune && <VersionSuggestions productId={product.id} onUse={(v) => setF((cur) => ({ ...cur, versions: withVersion(cur.versions, v) }))} />}
           <Area id="p-cpe" label="CPE identifiers (NVD)" value={f.cpe} onChange={set('cpe')}
             help="cpe:2.3:<a|o>:<vendor>:<product>, one per line. Exact names are queried at NVD; a trailing * only widens matching." />
           <Area id="p-msrc" label="MSRC product name patterns" value={f.msrc} onChange={set('msrc')}
@@ -134,6 +210,8 @@ function ProductDialog({ product, onClose }: { product: Product | null; onClose:
 }
 
 export function ProductsPage() {
+  const { user } = useAuth()
+  const admin = isAdmin(user)
   const qc = useQueryClient()
   const products = useQuery({ queryKey: ['products'], queryFn: () => api<Product[]>('/api/products') })
   const [editing, setEditing] = useState<Product | null | 'new'>(null)
@@ -154,9 +232,11 @@ export function ProductsPage() {
         title="Monitored Products"
         description="Your inventory. Vulnerabilities are matched against it by CPE, MSRC product name, version and alias."
         actions={
-          <Button variant="outline" size="sm" onClick={() => setEditing('new')}>
-            <Plus /> Add product
-          </Button>
+          admin ? (
+            <Button variant="outline" size="sm" onClick={() => setEditing('new')}>
+              <Plus /> Add product
+            </Button>
+          ) : undefined
         }
       />
       {products.isError && <Alert>Could not load products: {(products.error as Error).message}</Alert>}
@@ -172,21 +252,32 @@ export function ProductsPage() {
                       <Cloud className="size-3" /> cloud
                     </Badge>
                   )}
+                  {p.version_source === 'intune' && (
+                    <Badge variant="outline" title={`Intune patterns: ${p.intune_patterns.join(', ')}`}>
+                      <MonitorSmartphone className="size-3" /> Intune
+                    </Badge>
+                  )}
                 </div>
                 <div className="text-xs text-muted-foreground">{p.vendor}</div>
               </div>
-              <Switch label={`Monitor ${p.name}`} checked={p.enabled} onChange={(v) => patch.mutate({ id: p.id, enabled: v })} />
-              <Button variant="ghost" size="icon" aria-label={`Edit ${p.name}`} onClick={() => setEditing(p)}>
-                <Pencil />
-              </Button>
-              <Button
-                variant="ghost"
-                size="icon"
-                aria-label={`Delete ${p.name}`}
-                onClick={() => window.confirm(`Delete “${p.name}” and its matches?`) && remove.mutate(p.id)}
-              >
-                <Trash2 />
-              </Button>
+              {admin ? (
+                <>
+                  <Switch label={`Monitor ${p.name}`} checked={p.enabled} onChange={(v) => patch.mutate({ id: p.id, enabled: v })} />
+                  <Button variant="ghost" size="icon" aria-label={`Edit ${p.name}`} onClick={() => setEditing(p)}>
+                    <Pencil />
+                  </Button>
+                  <Button
+                    variant="ghost"
+                    size="icon"
+                    aria-label={`Delete ${p.name}`}
+                    onClick={() => window.confirm(`Delete “${p.name}” and its matches?`) && remove.mutate(p.id)}
+                  >
+                    <Trash2 />
+                  </Button>
+                </>
+              ) : (
+                !p.enabled && <Badge variant="outline">not monitored</Badge>
+              )}
             </div>
             <div className="flex flex-wrap items-center gap-1.5 text-xs">
               {(['confirmed', 'potential', 'unconfirmed'] as Confidence[]).map((c) =>
@@ -200,8 +291,20 @@ export function ProductsPage() {
             </div>
             <div className="grid gap-0.5 text-xs text-muted-foreground">
               <div>
-                Versions: {p.deployed_versions.length ? <span className="text-foreground">{p.deployed_versions.join(', ')}</span> : 'not entered — matches stay “potential”'}
+                Versions:{' '}
+                {p.deployed_versions.length ? (
+                  <span className="text-foreground">
+                    {p.deployed_versions.map((v) => (p.version_devices?.[v] ? `${v} (${p.version_devices[v]})` : v)).join(', ')}
+                  </span>
+                ) : p.version_source === 'intune' ? (
+                  'none reported by Intune yet'
+                ) : (
+                  'not entered — matches stay “potential”'
+                )}
               </div>
+              {p.version_source === 'intune' && (
+                <div>{p.versions_synced_at ? `From Intune, ${formatDateTime(p.versions_synced_at)} · (n) = devices` : 'Waiting for the first Intune sync'}</div>
+              )}
               <div className="truncate">CPE: {p.cpe_patterns.join(', ') || '—'}</div>
               <div className="truncate">MSRC: {p.msrc_product_patterns.join(', ') || '—'}</div>
               {p.notes && <div>{p.notes}</div>}

@@ -1,5 +1,7 @@
 import {
   Boxes,
+  Building2,
+  CalendarCheck,
   Crosshair,
   History,
   KeyRound,
@@ -33,7 +35,9 @@ export const NAV = [
   { to: '/', label: 'Dashboard', icon: LayoutDashboard, end: true },
   { to: '/news', label: 'Microsoft News', icon: Newspaper },
   { to: '/security', label: 'Security & Vulnerabilities', icon: ShieldAlert },
+  { to: '/patch-tuesday', label: 'Patch Tuesday', icon: CalendarCheck },
   { to: '/cyberattacks', label: 'Cyberattacks', icon: Crosshair },
+  { to: '/tenant', label: 'Microsoft 365 Tenant', icon: Building2 },
   { to: '/products', label: 'Monitored Products', icon: Boxes },
   { to: '/sources', label: 'Sources', icon: Rss },
   { to: '/collection', label: 'Collection History', icon: History },
@@ -86,15 +90,23 @@ function AccountMenu() {
       <DropdownMenu>
         <DropdownMenuTrigger asChild>
           <Button variant="ghost" size="sm" className="w-full justify-start" aria-label="Account menu">
-            <UserRound /> <span className="truncate">{user?.username}</span>
+            <UserRound /> <span className="truncate">{user?.display_name || user?.username}</span>
           </Button>
         </DropdownMenuTrigger>
         <DropdownMenuContent align="start">
-          <DropdownMenuLabel>Signed in as {user?.username}</DropdownMenuLabel>
+          <DropdownMenuLabel>
+            Signed in as {user?.display_name || user?.username}
+            <div className="text-xs font-normal text-muted-foreground">
+              {user?.role === 'admin' ? 'Administrator' : 'Reader (read-only)'}
+              {user?.auth_provider === 'entra' && ' · Microsoft account'}
+            </div>
+          </DropdownMenuLabel>
           <DropdownMenuSeparator />
-          <DropdownMenuItem onSelect={() => setPwOpen(true)}>
-            <KeyRound /> Change password
-          </DropdownMenuItem>
+          {user?.auth_provider !== 'entra' && (
+            <DropdownMenuItem onSelect={() => setPwOpen(true)}>
+              <KeyRound /> Change password
+            </DropdownMenuItem>
+          )}
           <DropdownMenuItem onSelect={() => void logout()}>
             <LogOut /> Sign out
           </DropdownMenuItem>

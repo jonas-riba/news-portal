@@ -14,6 +14,10 @@
 | Extra: Cyberattacks | ✅ done — HIBP breaches (verified), ransomware.live claims (marked unverified), 5 security newsrooms filtered to incident reports; filters incl. DACH, dashboard card |
 | Extra: Triage | ✅ done — per-CVE decision (in progress / patched / not affected / risk accepted) with note and history, bulk update, automatic reopening on escalation; dashboard counts only open risk |
 | Extra: Notifications | ✅ done — digest after each run to Teams (Workflows webhook) and/or SMTP email, no repeats, run failures reported, test + preview ([notifications.md](notifications.md)) |
+| M10 Prioritisation | ✅ done — EPSS scores (daily, FIRST.org), remediation due dates with policy (overdue / due soon on dashboard, filter, digest), Patch Tuesday page per Microsoft release (affected products, KBs, fixed builds, progress) |
+| M11 Operations | ✅ done — HTTPS for the standalone VM with Caddy ([https-standalone.md](https-standalone.md)), backup monitoring (age in UI, warning in digest), optional data retention, database size |
+| M12 Version-aware matching | ✅ done — suggested deployed versions per product from MSRC fixed builds / NVD "fixed in" versions (the matcher already compared versions; most matches were "potential" only because none were entered) |
+| M13 Microsoft 365 tenant | ✅ done — optional read-only tenant connection ([microsoft-tenant.md](microsoft-tenant.md)): Service health + Message center page and digest section, deployed versions from Intune, Defender device exposure (confirms matches, "on my devices" filter), Sign in with Microsoft with Admin / Reader app roles. Tested against recorded API responses; live tenant test by the operator |
 | M8 Deployment & backups | ✅ done — Coolify + standalone guides; `scripts/backup.sh` / `restore.sh` (verified dumps, checksums, retention, safety backup before restore), cron + off-site docs; restore round-trip tested |
 | M9 Hardening | ⚙️ security review + dependency audit done ([security-review.md](security-review.md)); https-only fetching incl. redirects, link sanitising, route-auth test. Acceptance criteria 2–4 wait for the Coolify deployment (see below) |
 

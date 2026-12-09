@@ -27,6 +27,19 @@ TRACKED_FIELDS = (
     "msrc_severity",
 )
 
+MONTHS = ("Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec")
+
+
+def release_id(msrc: dict[str, Any]) -> str | None:
+    """MSRC release document id ("2026-Nov"); falls back to the month of first publication."""
+    if not msrc:
+        return None
+    if msrc.get("release"):
+        return str(msrc["release"])[:16]
+    published = _dt(msrc.get("published"))
+    return f"{published.year}-{MONTHS[published.month - 1]}" if published else None
+
+
 MSRC_TO_SEVERITY = {"critical": "critical", "important": "high", "moderate": "medium", "low": "low"}
 
 
@@ -89,6 +102,7 @@ def derive(src: dict[str, Any]) -> dict[str, Any]:
         or "unknown"
     )
     out["impact"] = msrc.get("impact")
+    out["msrc_release"] = release_id(msrc)
     out["cwes"] = sorted(set(nvd.get("cwes") or []) | set(msrc.get("cwes") or []) | set(kev.get("cwes") or []))
 
     out["is_kev"] = bool(kev)

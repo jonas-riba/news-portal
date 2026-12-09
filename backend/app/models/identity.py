@@ -10,6 +10,8 @@ from sqlalchemy.orm import Mapped, mapped_column, relationship
 from app.models.base import Base
 
 ROLE_ADMIN = "admin"
+ROLE_VIEWER = "viewer"  # read-only: may read and mark news, but not change data or settings
+AUTH_PROVIDERS = ("local", "entra")
 
 
 class User(Base):
@@ -24,6 +26,12 @@ class User(Base):
     updated_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now(), onupdate=func.now()
     )
+    # "local" (password) or "entra" (Sign in with Microsoft; password_hash is unusable then).
+    auth_provider: Mapped[str] = mapped_column(String(16), default="local", server_default="local")
+    # Entra ID object id (oid) — stable even when the user principal name changes.
+    external_id: Mapped[str | None] = mapped_column(String(64), unique=True)
+    display_name: Mapped[str | None] = mapped_column(String(200))
+    email: Mapped[str | None] = mapped_column(String(320))
     last_login_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     password_changed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 

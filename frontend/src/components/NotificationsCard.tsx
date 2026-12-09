@@ -115,6 +115,9 @@ export function NotificationsCard() {
                 <label className="flex items-center gap-2">
                   <Switch label="Include important news" checked={cfg.news} onChange={(v) => set('news', v)} /> Important news
                 </label>
+                <label className="flex items-center gap-2" title="New service incidents and major / action-required Message center posts (when the tenant is connected)">
+                  <Switch label="Include Microsoft 365 tenant" checked={cfg.tenant ?? true} onChange={(v) => set('tenant', v)} /> M365 tenant
+                </label>
                 <label className="flex items-center gap-2">
                   Cyberattacks
                   <Select aria-label="Cyberattacks in the digest" value={cfg.incidents} onChange={(e) => set('incidents', e.target.value as NotificationConfig['incidents'])}>

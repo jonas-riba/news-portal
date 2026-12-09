@@ -1,10 +1,11 @@
+import { useQuery } from '@tanstack/react-query'
 import { ShieldCheck } from 'lucide-react'
 import { type FormEvent, useState } from 'react'
-import { Navigate, useLocation, useNavigate } from 'react-router'
+import { Navigate, useLocation, useNavigate, useSearchParams } from 'react-router'
 import { Button } from '@/components/ui/button'
 import { Alert, Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Input, Label } from '@/components/ui/form'
-import { ApiError } from '@/lib/api'
+import { ApiError, type AuthProviders, api } from '@/lib/api'
 import { useAuth } from '@/lib/auth'
 
 export function LoginPage() {
@@ -13,9 +14,17 @@ export function LoginPage() {
   const location = useLocation()
   const [username, setUsername] = useState('')
   const [password, setPassword] = useState('')
-  const [error, setError] = useState<string | null>(null)
+  const [params] = useSearchParams()
+  // Errors from the Microsoft sign-in round trip arrive as ?error=… (plain text set by the server).
+  const [error, setError] = useState<string | null>(params.get('error'))
   const [busy, setBusy] = useState(false)
   const from = (location.state as { from?: string } | null)?.from ?? '/'
+  const providers = useQuery({
+    queryKey: ['auth-providers'],
+    queryFn: () => api<AuthProviders>('/api/auth/providers'),
+    staleTime: Infinity,
+    retry: false,
+  })
 
   if (user) return <Navigate to={from} replace />
 
@@ -44,7 +53,21 @@ export function LoginPage() {
           <CardTitle className="text-lg">Microsoft Intelligence Portal</CardTitle>
           <CardDescription>Sign in to continue</CardDescription>
         </CardHeader>
-        <CardContent className="pb-7">
+        <CardContent className="grid gap-4 pb-7">
+          {providers.data?.entra && (
+            <>
+              <Button asChild variant="outline">
+                <a href={`/api/auth/entra/start?next=${encodeURIComponent(from)}`}>
+                  <MicrosoftLogo /> Sign in with Microsoft
+                </a>
+              </Button>
+              <div className="flex items-center gap-3 text-xs text-muted-foreground" aria-hidden="true">
+                <span className="h-px flex-1 bg-border" />
+                or with a local account
+                <span className="h-px flex-1 bg-border" />
+              </div>
+            </>
+          )}
           <form onSubmit={onSubmit} className="grid gap-4" noValidate>
             {error && <Alert>{error}</Alert>}
             <div className="grid gap-2">
@@ -76,5 +99,17 @@ export function LoginPage() {
         </CardContent>
       </Card>
     </main>
+  )
+}
+
+/** The four-square Microsoft logo (brand colours as Microsoft publishes them for sign-in buttons). */
+function MicrosoftLogo() {
+  return (
+    <svg viewBox="0 0 21 21" className="size-4" aria-hidden="true">
+      <rect x="1" y="1" width="9" height="9" fill="#f25022" />
+      <rect x="11" y="1" width="9" height="9" fill="#7fba00" />
+      <rect x="1" y="11" width="9" height="9" fill="#00a4ef" />
+      <rect x="11" y="11" width="9" height="9" fill="#ffb900" />
+    </svg>
   )
 }

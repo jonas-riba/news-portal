@@ -18,9 +18,13 @@ from app.api.routes import (
     incidents,
     news,
     notifications,
+    patch_tuesday,
     products,
+    retention,
+    sla,
     sources,
     system,
+    tenant,
     vulnerabilities,
 )
 from app.config import Settings, get_settings
@@ -96,5 +100,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(products.router)
     app.include_router(incidents.router)
     app.include_router(notifications.router)
+    app.include_router(patch_tuesday.router)
+    app.include_router(sla.router)
+    app.include_router(retention.router)
+    app.include_router(tenant.router)
     _mount_spa(app, settings.static_dir)
     return app

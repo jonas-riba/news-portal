@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 from functools import lru_cache
 from pathlib import Path
 from typing import Literal
@@ -54,6 +55,8 @@ class Settings(BaseSettings):
     nvd_initial_days: int = Field(default=120, ge=1, le=120)
     nvd_max_age_days: int = Field(default=365, ge=30, le=3650)
     msrc_skip_product_prefixes: list[str] = ["azl", "Azure Linux", "CBL Mariner", "CBL-Mariner"]
+    # Backups (scripts/backup.sh records each dump; older than this → warning on the dashboard and in the digest)
+    backup_max_age_hours: int = Field(default=26, ge=1, le=24 * 60)
     worker_heartbeat_file: Path = Path("/tmp/worker-heartbeat")  # noqa: S108 — container-local liveness file
 
     # Notifications (secrets only here; recipients and switches are edited in the UI)
@@ -67,8 +70,25 @@ class Settings(BaseSettings):
     smtp_password: SecretStr | None = None
     smtp_from: str | None = None
 
+    # Microsoft 365 tenant (one Entra ID app registration; see docs/microsoft-tenant.md). Used for
+    # Service health / Message center / Intune (Microsoft Graph), Defender vulnerability data and,
+    # with ENTRA_LOGIN=true, for "Sign in with Microsoft".
+    ms_tenant_id: str | None = None
+    ms_client_id: str | None = None
+    ms_client_secret: SecretStr | None = None
+    entra_login: bool = False
+    # App roles (Entra ID → App registration → App roles) that grant portal access.
+    entra_admin_role: str = "Portal.Admin"
+    entra_reader_role: str = "Portal.Reader"
+    # Optional: the redirect URI registered in Entra ID (default: https://<host>/api/auth/entra/callback).
+    entra_redirect_uri: str | None = None
+
     @field_validator(
         "nvd_api_key",
+        "ms_tenant_id",
+        "ms_client_id",
+        "ms_client_secret",
+        "entra_redirect_uri",
         "admin_initial_password",
         "teams_webhook_url",
         "smtp_host",
@@ -81,6 +101,18 @@ class Settings(BaseSettings):
     def _empty_is_none(cls, v: object) -> object:
         # Compose passes unset optional variables as "" — that means "not configured".
         return None if isinstance(v, str) and not v.strip() else v
+
+    @field_validator("ms_tenant_id")
+    @classmethod
+    def _tenant(cls, v: object) -> object:
+        # A GUID or a verified domain — it becomes part of login.microsoftonline.com URLs.
+        if isinstance(v, str) and not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9.-]{0,252}", v.strip()):
+            raise ValueError("MS_TENANT_ID must be a tenant GUID or domain name")
+        return v.strip() if isinstance(v, str) else v
+
+    @property
+    def microsoft_configured(self) -> bool:
+        return bool(self.ms_tenant_id and self.ms_client_id and self.ms_client_secret)
 
     @field_validator("log_level")
     @classmethod

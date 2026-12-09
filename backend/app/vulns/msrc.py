@@ -177,6 +177,7 @@ def collect_msrc(
             if not cve.startswith("CVE-"):
                 continue
             view, affected = parse_vulnerability(v, names)
+            view["release"] = doc_id
             if _skip(affected, lowered):
                 counts.skipped += 1
                 continue

@@ -10,6 +10,7 @@ from sqlalchemy import and_, exists, func, or_, select
 
 from app.api.deps import CurrentUser, DbDep, SettingsDep
 from app.api.routes.incidents import incident_summary
+from app.api.routes.tenant import tenant_summary
 from app.models import (
     Article,
     ArticleUserState,
@@ -21,6 +22,8 @@ from app.models import (
 )
 from app.models.base import utcnow
 from app.services.status import worker_status
+from app.vulns.epss import HIGH_EPSS
+from app.vulns.sla import due_date_expr, load_policy
 from app.vulns.triage import HANDLED
 
 
@@ -36,7 +39,7 @@ def next_scheduled_run(now: datetime, hour: int, minute: int, tz: str) -> dateti
 router = APIRouter(prefix="/api/dashboard", tags=["dashboard"])
 
 
-def vulnerability_summary(db, today_start: datetime, now: datetime) -> dict[str, object]:
+def vulnerability_summary(db, today_start: datetime, now: datetime, tz: str = "UTC") -> dict[str, object]:
     """Counts only vulnerabilities matched to the inventory (confirmed or potential)."""
 
     def matched(*confidences: str):
@@ -57,6 +60,9 @@ def vulnerability_summary(db, today_start: datetime, now: datetime) -> dict[str,
         Vulnerability.exploited.is_(True),
         or_(when >= now - timedelta(days=365), Vulnerability.kev_date_added >= (now - timedelta(days=365)).date()),
     )
+    policy = load_policy(db)
+    due = due_date_expr(policy, tz)
+    today = now.astimezone(ZoneInfo(tz)).date()
     latest = db.execute(
         select(
             Vulnerability.cve_id,
@@ -78,6 +84,11 @@ def vulnerability_summary(db, today_start: datetime, now: datetime) -> dict[str,
         ),
         "exploited": count(relevant, exploited_recent, actionable),
         "exploited_unconfirmed": count(matched("unconfirmed"), ~relevant, exploited_recent, actionable),
+        "overdue": count(relevant, actionable, due < today) if policy["enabled"] else None,
+        "due_7d": count(relevant, actionable, due >= today, due <= today + timedelta(days=7))
+        if policy["enabled"]
+        else None,
+        "high_epss": count(relevant, actionable, Vulnerability.epss_score >= HIGH_EPSS),
         "in_progress": db.scalar(
             select(func.count()).select_from(VulnerabilityTriage).where(VulnerabilityTriage.status == "in_progress")
         )
@@ -163,8 +174,9 @@ def dashboard(user: CurrentUser, db: DbDep, settings: SettingsDep) -> dict[str, 
 
     return {
         "news": {"new_today": new_today, "unread": unread, "important_unread": important_unread},
-        "vulnerabilities": vulnerability_summary(db, today_start, now),
+        "vulnerabilities": vulnerability_summary(db, today_start, now, settings.scheduler_timezone),
         "incidents": incident_summary(db),
+        "tenant": tenant_summary(db, now) if settings.microsoft_configured else None,
         "latest_important": [
             {
                 "id": a.id,

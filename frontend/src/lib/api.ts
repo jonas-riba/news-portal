@@ -46,7 +46,16 @@ export interface User {
   id: number
   username: string
   role: string
+  display_name?: string | null
+  auth_provider?: string
 }
+
+export interface AuthProviders {
+  local: boolean
+  entra: boolean
+}
+
+export const isAdmin = (u: User | null | undefined) => u?.role === 'admin'
 
 export interface SessionInfo {
   user: User
@@ -70,6 +79,24 @@ export interface SystemStatus {
   timezone: string
   database: { ok: boolean; schema_revision: string | null }
   worker: { online: boolean; leader: WorkerInfo | null; last_seen_at: string | null; workers: WorkerInfo[] }
+  backup: BackupStatus
+  database_size: number | null
+}
+
+export interface BackupStatus {
+  recorded: boolean
+  stale: boolean | null
+  max_age_hours: number
+  at?: string
+  file?: string
+  size?: number | null
+  age_hours?: number
+}
+
+export interface RetentionPolicy {
+  enabled: boolean
+  articles_days: number
+  incidents_days: number
 }
 
 // ---- news -------------------------------------------------------------------------------------
@@ -163,6 +190,9 @@ export interface Dashboard {
     exploited: number
     exploited_unconfirmed: number
     in_progress: number
+    overdue: number | null
+    due_7d: number | null
+    high_epss: number
     latest_exploited: { cve_id: string; title: string; severity: Severity; cvss_score: number | null; is_kev: boolean; kev_due_date: string | null }[]
   }
   latest_important: {
@@ -183,6 +213,7 @@ export interface Dashboard {
     schedule: string
     worker: SystemStatus['worker']
   }
+  tenant?: TenantSummary | null
 }
 
 // ---- vulnerabilities & products -----------------------------------------------------------------
@@ -220,6 +251,11 @@ export interface Vulnerability {
   kev_date_added: string | null
   kev_due_date: string | null
   kev_ransomware: string | null
+  epss_score: number | null
+  epss_percentile: number | null
+  msrc_release: string | null
+  /** Remediation deadline (YYYY-MM-DD) while open / in progress; null when decided or SLAs are off. */
+  due_date: string | null
   has_patch: boolean
   patches: Patch[]
   sources: string[]
@@ -227,6 +263,8 @@ export interface Vulnerability {
   best_confidence: Confidence | null
   links: Record<string, string>
   triage: Triage | null
+  /** Devices Microsoft Defender reports as exposed (null when no Defender data for this CVE). */
+  devices_exposed?: number | null
 }
 
 export interface VulnPage {
@@ -253,6 +291,7 @@ export interface VulnDetail extends Vulnerability {
     kb_articles: string[]
   }[]
   history: { changed_at: string; source: string; changes: Record<string, unknown> }[]
+  defender: DefenderExposure | null
 }
 
 export interface Product {
@@ -269,6 +308,27 @@ export interface Product {
   seeded: boolean
   updated_at: string
   match_counts: Partial<Record<Confidence, number>>
+  version_source: 'manual' | 'intune'
+  intune_patterns: string[]
+  version_devices: Record<string, number>
+  versions_synced_at: string | null
+}
+
+export interface VersionHint {
+  line: string
+  latest_fixed: string
+  kb_articles?: string[]
+  release?: string | null
+  published_at?: string | null
+  products?: string[]
+  example_cve?: string
+  cves?: number
+}
+
+export interface VersionHints {
+  msrc: VersionHint[]
+  nvd: VersionHint[]
+  deployed_by_line: Record<string, string[]>
 }
 
 // ---- cyberattacks ------------------------------------------------------------------------------
@@ -328,6 +388,8 @@ export interface NotificationConfig {
   news: boolean
   vulnerabilities: boolean
   incidents: 'dach' | 'all' | 'off'
+  /** Microsoft 365 tenant section (new incidents, important Message center posts) — only when the tenant is connected. */
+  tenant: boolean
 }
 
 export interface NotificationState {
@@ -346,4 +408,128 @@ export interface NotificationPreview {
   vulnerabilities: { cve_id: string }[]
   incidents: { title: string }[]
   more: Record<string, number>
+}
+
+export interface SlaPolicy {
+  enabled: boolean
+  exploited: number
+  critical: number
+  high: number
+  medium: number
+  low: number
+  use_kev_due_date: boolean
+}
+
+// ---- Patch Tuesday -----------------------------------------------------------------------------
+export interface PatchRelease {
+  release: string
+  total: number
+  relevant: number
+  exploited: number
+  released_at: string | null
+}
+
+export interface PatchReleaseDetail {
+  release: string
+  released_at: string | null
+  totals: { cves: number; critical: number; exploited: number; publicly_disclosed: number }
+  relevant: { cves: number; open: number; in_progress: number; handled: number; exploited: number; critical: number }
+  products: {
+    product_id: number
+    product_name: string
+    cves: number
+    critical: number
+    exploited: number
+    max_severity: Severity
+    handled: number
+    in_progress: number
+    open: number
+    confirmed: boolean
+    kb_articles: string[]
+    fixed_builds: string[]
+  }[]
+  vulnerabilities: {
+    cve_id: string
+    title: string
+    severity: Severity
+    cvss_score: number | null
+    exploited: boolean
+    is_kev: boolean
+    publicly_disclosed: boolean
+    epss_score: number | null
+    triage: TriageStatus
+    products: string[]
+  }[]
+}
+
+export type TenantKind = 'issue' | 'message'
+
+export interface TenantItem {
+  id: number
+  kind: TenantKind
+  external_id: string
+  title: string
+  services: string[]
+  category: string | null
+  severity: string | null
+  status: string | null
+  feature: string | null
+  is_major_change: boolean
+  is_resolved: boolean
+  action_required_by: string | null
+  start_at: string | null
+  end_at: string | null
+  last_modified_at: string | null
+  first_seen_at: string
+  summary: string
+  tags: string[]
+  body_text?: string
+}
+
+export interface TenantPage {
+  items: TenantItem[]
+  total: number
+  page: number
+  page_size: number
+}
+
+export interface TenantFacets {
+  services: { key: string; count: number }[]
+  categories: { key: string; count: number }[]
+}
+
+export interface TenantSwitches {
+  service_health: boolean
+  message_center: boolean
+  intune_versions: boolean
+  defender: boolean
+}
+
+export interface TenantSummary {
+  has_data: boolean
+  active_incidents: number
+  active_advisories: number
+  action_required_30d: number
+  major_changes_30d: number
+  exposed_cves: number
+}
+
+export interface TenantStatus {
+  configured: boolean
+  tenant_id: string | null
+  client_id: string | null
+  entra_login: boolean
+  entra_roles: { admin: string; reader: string }
+  switches: TenantSwitches
+  intune_products: number
+  defender_synced_at: string | null
+  summary: TenantSummary
+}
+
+export interface DefenderExposure {
+  devices: number
+  /** Defender's software entries for this CVE (e.g. name "windows_11"), most devices first. */
+  products: { name: string; vendor: string; versions: string[]; devices: number }[]
+  fixing_kbs: string[]
+  updated_at: string
 }

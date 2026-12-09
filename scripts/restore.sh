@@ -14,7 +14,9 @@
 set -eu
 
 cd "$(dirname "$0")/.."
-export COMPOSE_FILE="${COMPOSE_FILE:-docker-compose.yml:docker-compose.standalone.yml}"
+# Compose files: $COMPOSE_FILE, else COMPOSE_FILE from .env (e.g. the HTTPS overlay), else the standalone overlay.
+env_compose="$(sed -n 's/^COMPOSE_FILE=//p' .env 2>/dev/null | tail -n 1 | tr -d "\"'\r")"
+export COMPOSE_FILE="${COMPOSE_FILE:-${env_compose:-docker-compose.yml:docker-compose.standalone.yml}}"
 
 yes=0
 file=""

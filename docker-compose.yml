@@ -42,6 +42,14 @@ services:
       SMTP_USERNAME: ${SMTP_USERNAME:-}
       SMTP_PASSWORD: ${SMTP_PASSWORD:-}
       SMTP_FROM: ${SMTP_FROM:-}
+      BACKUP_MAX_AGE_HOURS: ${BACKUP_MAX_AGE_HOURS:-26}
+      MS_TENANT_ID: ${MS_TENANT_ID:-}
+      MS_CLIENT_ID: ${MS_CLIENT_ID:-}
+      MS_CLIENT_SECRET: ${MS_CLIENT_SECRET:-}
+      ENTRA_LOGIN: ${ENTRA_LOGIN:-false}
+      ENTRA_ADMIN_ROLE: ${ENTRA_ADMIN_ROLE:-Portal.Admin}
+      ENTRA_READER_ROLE: ${ENTRA_READER_ROLE:-Portal.Reader}
+      ENTRA_REDIRECT_URI: ${ENTRA_REDIRECT_URI:-}
     depends_on:
       db:
         condition: service_healthy
@@ -88,6 +96,14 @@ services:
       SMTP_USERNAME: ${SMTP_USERNAME:-}
       SMTP_PASSWORD: ${SMTP_PASSWORD:-}
       SMTP_FROM: ${SMTP_FROM:-}
+      BACKUP_MAX_AGE_HOURS: ${BACKUP_MAX_AGE_HOURS:-26}
+      MS_TENANT_ID: ${MS_TENANT_ID:-}
+      MS_CLIENT_ID: ${MS_CLIENT_ID:-}
+      MS_CLIENT_SECRET: ${MS_CLIENT_SECRET:-}
+      ENTRA_LOGIN: ${ENTRA_LOGIN:-false}
+      ENTRA_ADMIN_ROLE: ${ENTRA_ADMIN_ROLE:-Portal.Admin}
+      ENTRA_READER_ROLE: ${ENTRA_READER_ROLE:-Portal.Reader}
+      ENTRA_REDIRECT_URI: ${ENTRA_REDIRECT_URI:-}
     depends_on:
       db:
         condition: service_healthy

@@ -20,6 +20,7 @@ from app.models.base import utcnow
 from app.news.text import is_web_url
 from app.notify import channels
 from app.notify.digest import Digest, build_digest
+from app.services.maintenance import backup_problem
 
 log = logging.getLogger(__name__)
 
@@ -32,6 +33,7 @@ DEFAULTS: dict[str, Any] = {
     "portal_url": "",
     "news": True,
     "vulnerabilities": True,
+    "tenant": True,
     "incidents": "dach",  # dach | all | off
 }
 EMAIL_RE = re.compile(r"^[^@\s,;<>]+@[^@\s,;<>]+\.[^@\s,;<>]+$")
@@ -44,7 +46,7 @@ def load_config(db: Session) -> dict[str, Any]:
 
 def validate_config(cfg: dict[str, Any]) -> dict[str, Any]:
     out = {**DEFAULTS, **{k: v for k, v in cfg.items() if k in DEFAULTS}}
-    for k in ("teams", "email", "news", "vulnerabilities"):
+    for k in ("teams", "email", "news", "vulnerabilities", "tenant"):
         if not isinstance(out[k], bool):
             raise ValueError(f"{k} must be true or false")
     if out["incidents"] not in ("dach", "all", "off"):
@@ -143,8 +145,8 @@ def notify_after_run(db: Session, settings: Settings, run: CollectionRun | None 
     now = now or utcnow()
     state = load_state(db)
     since = datetime.fromisoformat(state["window_end"]) if state.get("window_end") else now - timedelta(days=1)
-    d = build_digest(db, since, now, cfg)
-    problem = _run_problem(run)
+    d = build_digest(db, since, now, cfg, settings.scheduler_timezone)
+    problem = " · ".join(p for p in (_run_problem(run), backup_problem(db, settings)) if p) or None
     result: dict[str, Any] = {
         "at": now.isoformat(),
         "since": since.isoformat(),
@@ -165,11 +167,11 @@ def notify_after_run(db: Session, settings: Settings, run: CollectionRun | None 
     return result
 
 
-def preview(db: Session, now: datetime | None = None) -> Digest:
+def preview(db: Session, now: datetime | None = None, tz: str = "UTC") -> Digest:
     now = now or utcnow()
     state = load_state(db)
     since = datetime.fromisoformat(state["window_end"]) if state.get("window_end") else now - timedelta(days=1)
-    return build_digest(db, since, now, load_config(db))
+    return build_digest(db, since, now, load_config(db), tz)
 
 
 def send_test(db: Session, settings: Settings) -> dict[str, str]:

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from datetime import datetime
+from typing import Literal
 
 from fastapi import APIRouter, HTTPException, Response, status
 from pydantic import BaseModel, Field
@@ -14,6 +15,7 @@ from app.api.routes.vulnerabilities import product_counts
 from app.models import Product
 from app.vulns.matching import rematch
 from app.vulns.products import clean_list, validate_product
+from app.vulns.version_hints import version_hints
 
 router = APIRouter(prefix="/api/products", tags=["products"])
 
@@ -28,6 +30,8 @@ class ProductIn(BaseModel):
     is_cloud_service: bool = False
     enabled: bool = True
     notes: str = Field(default="", max_length=2000)
+    version_source: Literal["manual", "intune"] = "manual"
+    intune_patterns: list[str] = []
 
 
 class ProductPatch(BaseModel):
@@ -40,6 +44,8 @@ class ProductPatch(BaseModel):
     is_cloud_service: bool | None = None
     enabled: bool | None = None
     notes: str | None = Field(default=None, max_length=2000)
+    version_source: Literal["manual", "intune"] | None = None
+    intune_patterns: list[str] | None = None
 
 
 class ProductOut(ProductIn):
@@ -47,10 +53,18 @@ class ProductOut(ProductIn):
     seeded: bool
     updated_at: datetime
     match_counts: dict[str, int]
+    version_devices: dict[str, int] = {}
+    versions_synced_at: datetime | None = None
 
 
 def _clean(data: dict) -> dict:
-    for k, n in (("aliases", 200), ("cpe_patterns", 300), ("msrc_product_patterns", 300), ("deployed_versions", 64)):
+    for k, n in (
+        ("aliases", 200),
+        ("cpe_patterns", 300),
+        ("msrc_product_patterns", 300),
+        ("deployed_versions", 64),
+        ("intune_patterns", 200),
+    ):
         if k in data and data[k] is not None:
             data[k] = clean_list(data[k], n)
     if data.get("name"):
@@ -70,6 +84,10 @@ def _out(p: Product, counts: dict[int, dict[str, int]]) -> ProductOut:
         is_cloud_service=p.is_cloud_service,
         enabled=p.enabled,
         notes=p.notes or "",
+        version_source=p.version_source,
+        intune_patterns=list(p.intune_patterns or []),
+        version_devices=dict(p.version_devices or {}),
+        versions_synced_at=p.versions_synced_at,
         seeded=p.seeded,
         updated_at=p.updated_at,
         match_counts=counts.get(p.id, {}),
@@ -114,7 +132,8 @@ def update_product(product_id: int, body: ProductPatch, _: CurrentUser, db: DbDe
     if p is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Product not found")
     data = _clean(body.model_dump(exclude_unset=True))
-    merged = {**{k: getattr(p, k) for k in ("name", "cpe_patterns", "deployed_versions")}, **data}
+    keys = ("name", "cpe_patterns", "deployed_versions", "version_source", "intune_patterns")
+    merged = {**{k: getattr(p, k) for k in keys}, **data}
     try:
         validate_product(merged)
     except ValueError as e:
@@ -122,6 +141,14 @@ def update_product(product_id: int, body: ProductPatch, _: CurrentUser, db: DbDe
     for k, v in data.items():
         setattr(p, k, v)
     return _save_and_rematch(db, p)
+
+
+@router.get("/{product_id}/version-hints")
+def get_version_hints(product_id: int, _: CurrentUser, db: DbDep) -> dict:
+    p = db.get(Product, product_id)
+    if p is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Product not found")
+    return version_hints(db, p)
 
 
 @router.delete("/{product_id}", status_code=status.HTTP_204_NO_CONTENT)

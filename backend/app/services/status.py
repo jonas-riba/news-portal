@@ -11,6 +11,7 @@ from app import __version__
 from app.config import Settings
 from app.models import WorkerHeartbeat
 from app.models.base import utcnow
+from app.services.maintenance import backup_status, database_size
 
 
 def schema_revision(db: Session) -> str | None:
@@ -50,4 +51,6 @@ def system_status(db: Session, settings: Settings) -> dict[str, object]:
         "timezone": settings.scheduler_timezone,
         "database": {"ok": True, "schema_revision": schema_revision(db)},
         "worker": worker_status(db, settings),
+        "backup": backup_status(db, settings),
+        "database_size": database_size(db),
     }

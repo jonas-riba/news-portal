@@ -5,13 +5,17 @@ news and security vulnerabilities for an IT administrator managing Microsoft 365
 endpoints and Teams Phone. Runs as a Docker Compose stack, deployed by Coolify from this private
 repository.
 
-> **Status: M1–M8 complete** — authentication, dashboard, Microsoft news (5 Microsoft sources plus heise,
+> **Status: M1–M13 complete** — authentication, dashboard, Microsoft news (5 Microsoft sources plus heise,
 > BleepingComputer and WIRED filtered to Microsoft topics; categorised and deduplicated), vulnerabilities from MSRC, NVD and CISA KEV with change history, an editable
 > product inventory with confirmed / potential / unconfirmed matching, a **Cyberattacks** overview
 > (verified breaches from Have I Been Pwned, ransomware leak-site claims from ransomware.live, incident
 > reports from security newsrooms), the daily 06:00 run with catch-up, manual runs and collection
 > history, **triage** of matched CVEs (patched / not affected / risk accepted, reopened automatically when
-> they escalate) and a **digest to Microsoft Teams or email** after each run. See [`docs/implementation-plan.md`](docs/implementation-plan.md) for what is still open.
+> they escalate), a **digest to Microsoft Teams or email** after each run, **EPSS** exploit-prediction
+> scores, **remediation due dates**, a **Patch Tuesday** view per Microsoft release, suggested deployed
+> versions per product, backup monitoring, optional data retention and an optional **Microsoft 365 tenant**
+> connection (Service health, Message center, versions from Intune, Defender exposure, Sign in with Microsoft —
+> [`docs/microsoft-tenant.md`](docs/microsoft-tenant.md)). See [`docs/implementation-plan.md`](docs/implementation-plan.md) for what is still open.
 
 ## Stack
 
@@ -40,7 +44,8 @@ Docker Compose resource on branch `main`, set `APP_SECRET_KEY`, `POSTGRES_PASSWO
 `ADMIN_INITIAL_PASSWORD`, assign `https://<domain>:8000` to the `web` service, deploy. Every push to
 `main` redeploys; the database volume is kept.
 
-Without Coolify (e.g. directly on a Proxmox VM): see [`docs/deployment-standalone.md`](docs/deployment-standalone.md).
+Without Coolify (e.g. directly on a Proxmox VM): see [`docs/deployment-standalone.md`](docs/deployment-standalone.md),
+and [`docs/https-standalone.md`](docs/https-standalone.md) for HTTPS with Caddy.
 
 ## Local development
 

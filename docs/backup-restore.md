@@ -37,6 +37,12 @@ crontab -e
 
 Cron reports failures via the exit code; check `backup.log` now and then (`tail ~/news-portal-backups/backup.log`).
 
+Each successful backup is also **recorded in the portal**: Settings → Backups and the dashboard show
+the time of the last one. When it is older than `BACKUP_MAX_AGE_HOURS` (default 26), the dashboard turns
+red and every notification digest carries a warning until backups run again. (Nothing is shown as a
+problem before the first backup is recorded.) Recording is best effort — if it fails, the dump is still
+kept and the script prints a warning.
+
 ### Keep a copy off the VM
 
 A backup on the same VM does not survive the loss of the VM. Pick at least one:

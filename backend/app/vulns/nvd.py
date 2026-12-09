@@ -195,3 +195,26 @@ def enrich_kev(
         db.commit()
     log.info("nvd kev enrichment finished", extra={"enriched": len(todo)})
     return counts
+
+
+def enrich_cves(
+    db: Session,
+    fetcher: Fetcher,
+    cve_ids: list[str],
+    *,
+    api_key: str | None = None,
+    limit: int = 40,
+    now: datetime | None = None,
+) -> UpsertCounts:
+    """Create/refresh NVD records for specific CVEs the portal does not know yet (e.g. reported by Defender)."""
+    counts = UpsertCounts()
+    now = now or datetime.now(UTC)
+    known = set(db.scalars(select(Vulnerability.cve_id).where(Vulnerability.cve_id.in_(cve_ids))).all())
+    todo = [c for c in dict.fromkeys(cve_ids) if c not in known][:limit]
+    client = NvdClient(fetcher, api_key)
+    for cve_id in todo:
+        for page in client.pages({"cveId": cve_id}):
+            _store(db, page, counts, timedelta(days=36500), now)
+        db.commit()
+    log.info("nvd enrichment finished", extra={"requested": len(todo)})
+    return counts

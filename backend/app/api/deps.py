@@ -11,12 +11,15 @@ from sqlalchemy.orm import Session
 from app.config import Settings, get_settings
 from app.core.security import tokens_equal
 from app.db import new_session
-from app.models import User, UserSession
+from app.models import ROLE_ADMIN, User, UserSession
 from app.services import auth as auth_service
 
 SESSION_COOKIE = "mip_session"
 CSRF_HEADER = "X-CSRF-Token"
 SAFE_METHODS = {"GET", "HEAD", "OPTIONS"}
+# Changes a read-only ("viewer") account may still make: its own session/password, its own news
+# read/bookmark state and its own saved views.
+VIEWER_WRITABLE = ("/api/auth/", "/api/news/", "/api/saved-views")
 
 
 def get_db() -> Iterator[Session]:
@@ -42,6 +45,12 @@ def get_current_session(request: Request, db: DbDep, settings: SettingsDep) -> U
         raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Not authenticated")
     if request.method not in SAFE_METHODS and not tokens_equal(request.headers.get(CSRF_HEADER), sess.csrf_token):
         raise HTTPException(status.HTTP_403_FORBIDDEN, "Missing or invalid CSRF token")
+    if (
+        request.method not in SAFE_METHODS
+        and sess.user.role != ROLE_ADMIN
+        and not request.url.path.startswith(VIEWER_WRITABLE)
+    ):
+        raise HTTPException(status.HTTP_403_FORBIDDEN, "Read-only account — ask an administrator to make this change.")
     return sess
 
 

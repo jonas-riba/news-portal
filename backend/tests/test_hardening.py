@@ -16,6 +16,7 @@ PUBLIC = {
     ("GET", "/api/health/live"),
     ("GET", "/api/health/ready"),
     ("POST", "/api/auth/login"),
+    ("GET", "/api/auth/providers"),  # which sign-in buttons the login page shows
 }
 
 

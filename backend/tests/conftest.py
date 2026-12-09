@@ -80,6 +80,8 @@ TABLES = [
     "collector_state",
     "incidents",
     "vulnerability_triage",
+    "tenant_items",
+    "device_exposure",
 ]
 
 

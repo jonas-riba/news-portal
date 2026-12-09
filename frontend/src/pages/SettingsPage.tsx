@@ -3,10 +3,13 @@ import { Clock, Cpu, Database, KeyRound, RefreshCw } from 'lucide-react'
 import { type ReactNode, useState } from 'react'
 import { ChangePasswordDialog } from '@/components/ChangePasswordDialog'
 import { NotificationsCard } from '@/components/NotificationsCard'
+import { SlaCard } from '@/components/SlaCard'
+import { TenantCard } from '@/components/TenantCard'
+import { BackupCard, RetentionCard } from '@/components/MaintenanceCards'
 import { PageHeader } from '@/components/common'
 import { Button } from '@/components/ui/button'
 import { Alert, Badge, Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
-import { api, type Dashboard, type SystemStatus } from '@/lib/api'
+import { api, type Dashboard, isAdmin, type SystemStatus } from '@/lib/api'
 import { useAuth } from '@/lib/auth'
 import { formatDateTime, relativeTime } from '@/lib/utils'
 
@@ -25,12 +28,15 @@ export function SettingsPage() {
   const status = useQuery({ queryKey: ['system-status'], queryFn: () => api<SystemStatus>('/api/system/status'), refetchInterval: 30_000 })
   const dash = useQuery({ queryKey: ['dashboard'], queryFn: () => api<Dashboard>('/api/dashboard') })
   const s = status.data
+  const admin = isAdmin(user)
 
   return (
     <>
       <PageHeader
         title="Settings"
-        description="Account, schedule, notifications and system health."
+        description={
+          admin ? 'Account, schedule, notifications and system health.' : 'Your account and system health. Policies are managed by an administrator.'
+        }
         actions={
           <Button variant="outline" size="sm" onClick={() => void status.refetch()} disabled={status.isFetching}>
             <RefreshCw className={status.isFetching ? 'animate-spin' : undefined} /> Refresh
@@ -48,10 +54,14 @@ export function SettingsPage() {
           </CardHeader>
           <CardContent>
             <Row label="Username">{user?.username}</Row>
-            <Row label="Role">{user?.role}</Row>
-            <Button className="mt-3" variant="outline" size="sm" onClick={() => setPwOpen(true)}>
-              Change password
-            </Button>
+            {user?.display_name && <Row label="Name">{user.display_name}</Row>}
+            <Row label="Role">{admin ? 'Administrator' : 'Reader (read-only)'}</Row>
+            <Row label="Sign-in">{user?.auth_provider === 'entra' ? 'Microsoft account (Entra ID)' : 'Local account'}</Row>
+            {user?.auth_provider !== 'entra' && (
+              <Button className="mt-3" variant="outline" size="sm" onClick={() => setPwOpen(true)}>
+                Change password
+              </Button>
+            )}
           </CardContent>
         </Card>
 
@@ -68,7 +78,16 @@ export function SettingsPage() {
           </CardContent>
         </Card>
 
-        <NotificationsCard />
+        {admin && (
+          <>
+            <NotificationsCard />
+            <SlaCard />
+            <RetentionCard />
+            <TenantCard />
+          </>
+        )}
+
+        <BackupCard backup={s?.backup} dbSize={s?.database_size} />
 
         <Card>
           <CardHeader>

@@ -7,10 +7,12 @@ import { DashboardPage } from '@/pages/DashboardPage'
 import { IncidentsPage } from '@/pages/IncidentsPage'
 import { LoginPage } from '@/pages/LoginPage'
 import { NewsPage } from '@/pages/NewsPage'
+import { PatchTuesdayPage } from '@/pages/PatchTuesdayPage'
 import { ProductsPage } from '@/pages/ProductsPage'
 import { SecurityPage } from '@/pages/SecurityPage'
 import { SettingsPage } from '@/pages/SettingsPage'
 import { SourcesPage } from '@/pages/SourcesPage'
+import { TenantPage } from '@/pages/TenantPage'
 
 function RequireAuth({ children }: { children: ReactNode }) {
   const { user, loading } = useAuth()
@@ -30,8 +32,10 @@ const protectedRoutes: { path: string; element: ReactNode }[] = [
   { path: '/', element: <DashboardPage /> },
   { path: '/news', element: <NewsPage /> },
   { path: '/security', element: <SecurityPage /> },
+  { path: '/patch-tuesday', element: <PatchTuesdayPage /> },
   { path: '/products', element: <ProductsPage /> },
   { path: '/cyberattacks', element: <IncidentsPage /> },
+  { path: '/tenant', element: <TenantPage /> },
   { path: '/sources', element: <SourcesPage /> },
   { path: '/collection', element: <CollectionPage /> },
   { path: '/settings', element: <SettingsPage /> },

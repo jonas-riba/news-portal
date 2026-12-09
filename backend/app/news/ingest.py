@@ -14,6 +14,7 @@ from app.models import Article, Source
 from app.models.base import utcnow
 from app.news.categorize import classify, in_scope
 from app.news.text import canonical_url, content_hash, html_to_text, is_web_url, normalize_title, summarize
+from app.services.maintenance import retention_cutoff
 
 log = logging.getLogger(__name__)
 
@@ -29,11 +30,13 @@ class IngestCounts:
     skipped: int = 0
 
 
-def _skip(item: CollectedItem, source: Source, now: datetime) -> bool:
+def _skip(item: CollectedItem, source: Source, now: datetime, keep_after: datetime | None = None) -> bool:
     cfg = source.fetch_config or {}
     max_age = cfg.get("max_age_days")
     if max_age and item.published_at and item.published_at < now - timedelta(days=int(max_age)):
         return True
+    if keep_after and item.published_at and item.published_at < keep_after:
+        return True  # older than the retention period — it would be pruned again anyway
     title_prefixes = tuple(cfg.get("skip_title_prefixes") or ())
     if title_prefixes and item.title.strip().startswith(title_prefixes):
         return True  # e.g. heise's "heise-Angebot:" course adverts
@@ -77,6 +80,7 @@ def ingest_items(db: Session, source: Source, items: list[CollectedItem], now: d
     now = now or utcnow()
     counts = IngestCounts()
     only_matching = bool((source.fetch_config or {}).get("only_matching"))
+    keep_after = retention_cutoff(db, "articles", now)
     keep_fragment = source.kind == "learn_whatsnew"  # the anchor identifies the item on the page
     batch_urls: set[str] = set()
     existing_by_ext = {
@@ -85,7 +89,7 @@ def ingest_items(db: Session, source: Source, items: list[CollectedItem], now: d
 
     for item in items:
         counts.seen += 1
-        if _skip(item, source, now) or not is_web_url(item.url):
+        if _skip(item, source, now, keep_after) or not is_web_url(item.url):
             counts.skipped += 1
             continue
         text = html_to_text(item.content_html)

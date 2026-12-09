@@ -4,7 +4,8 @@ import type { ComponentProps, ReactNode } from 'react'
 import { useState } from 'react'
 import { Button } from '@/components/ui/button'
 import { Badge, Card } from '@/components/ui/card'
-import { ApiError, api, type CollectionRun, type Importance, type RunStatus } from '@/lib/api'
+import { ApiError, api, type CollectionRun, type Importance, isAdmin, type RunStatus } from '@/lib/api'
+import { useAuth } from '@/lib/auth'
 import { cn } from '@/lib/utils'
 
 /** Category labels — mirrors backend app/news/categorize.py CATEGORIES. */
@@ -159,6 +160,7 @@ export function Switch({ checked, onChange, label, disabled }: { checked: boolea
 
 /** "Run collection now" — queues a manual run; the worker starts it within ~20 s. */
 export function RunNowButton({ size = 'sm' }: { size?: 'sm' | 'default' }) {
+  const { user } = useAuth()
   const qc = useQueryClient()
   const [message, setMessage] = useState<string | null>(null)
   const m = useMutation({
@@ -170,6 +172,7 @@ export function RunNowButton({ size = 'sm' }: { size?: 'sm' | 'default' }) {
     },
     onError: (e) => setMessage(e instanceof ApiError ? e.message : 'Could not start a collection.'),
   })
+  if (!isAdmin(user)) return null
   return (
     <span className="inline-flex flex-col items-end gap-1">
       <Button size={size} onClick={() => m.mutate()} disabled={m.isPending}>
