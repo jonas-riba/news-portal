@@ -215,6 +215,18 @@ but offers no feed or public API (client-rendered app); it is not scraped.
   ([ai-summaries.md](ai-summaries.md)). Each article is attempted once; failures are isolated to the
   `ai-summaries` run step.
 
+### D19 — Time frames
+- **One filter component** (`TimeRangeFilter`, `lib/timeRange.ts`) for every date-bound view. Presets are
+  stored relatively in the URL (`range=30d`, `range=last-quarter`) so links and saved views keep moving with
+  the calendar; a custom range uses the page's own from / to parameters. The frontend turns presets into
+  concrete dates (browser's local date) before calling the API, so the API only knows plain dates, always
+  interpreted in `SCHEDULER_TIMEZONE`.
+- **Trends** (`GET /api/trends?from=&to=`, or `?days=`) accept up to three years; ranges up to ~6 months
+  are grouped by calendar week, longer ones by calendar month. Only events inside the range are counted, so
+  a cut first / last period is marked partial.
+- **Reports** (`GET /api/reports/summary?from=&to=`, default the last seven days, at most one year) reuse the
+  weekly-report builder; `/api/reports/weekly?end=` stays for links in already-sent weekly messages.
+
 ## 3. Module layout (backend)
 
 ```

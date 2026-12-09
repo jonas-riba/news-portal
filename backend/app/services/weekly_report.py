@@ -40,19 +40,33 @@ SEVERITY_RANK = case(
 TOP = 10
 
 
-def period(end: date) -> tuple[date, date]:
-    """Seven days ending with `end` (inclusive)."""
-    return end - timedelta(days=6), end
+MAX_REPORT_DAYS = 366
+
+
+def period(end: date, start: date | None = None) -> tuple[date, date]:
+    """`start`..`end` inclusive; without `start` the seven days ending with `end`."""
+    if start is None:
+        return end - timedelta(days=6), end
+    if start > end:
+        raise ValueError("The start date must not be after the end date.")
+    if (end - start).days + 1 > MAX_REPORT_DAYS:
+        raise ValueError(f"A report may cover at most {MAX_REPORT_DAYS} days.")
+    return start, end
 
 
 def build_report(
-    db: Session, settings: Settings, end: date | None = None, now: datetime | None = None
+    db: Session,
+    settings: Settings,
+    end: date | None = None,
+    now: datetime | None = None,
+    start: date | None = None,
 ) -> dict[str, Any]:
+    """Summary of `start`..`end` (default: the seven days ending today / `end`)."""
     now = now or utcnow()
     tz = settings.scheduler_timezone
     zone = ZoneInfo(tz)
     end = end or now.astimezone(zone).date()
-    start, end = period(end)
+    start, end = period(end, start)
     t0 = datetime.combine(start, time.min, zone)
     t1 = datetime.combine(end + timedelta(days=1), time.min, zone)
     is_current = end >= now.astimezone(zone).date()
@@ -285,6 +299,7 @@ def build_report(
     report = {
         "from": start.isoformat(),
         "to": end.isoformat(),
+        "days": (end - start).days + 1,
         "generated_at": now,
         "current": is_current,
         "sla_enabled": bool(policy["enabled"]),
@@ -326,7 +341,8 @@ def highlights(r: dict[str, Any]) -> list[str]:
         if now.get("overdue"):
             out.append(f"{_plural(now['overdue'], 'vulnerability', 'vulnerabilities')} past the remediation due date.")
     out.append(
-        f"{_plural(v['new_relevant'], 'new vulnerability', 'new vulnerabilities')} matched your products this week"
+        f"{_plural(v['new_relevant'], 'new vulnerability', 'new vulnerabilities')} matched your products "
+        + ("this week" if r.get("days", 7) == 7 else "in this period")
         + (f", {v['new_exploited']} of them exploited." if v["new_exploited"] else ".")
     )
     decided = sum(v["decided"].values())

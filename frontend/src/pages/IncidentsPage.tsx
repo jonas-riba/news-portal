@@ -5,6 +5,8 @@ import { useSearchParams } from 'react-router'
 import { EmptyState, PageHeader, RunNowButton, Select } from '@/components/common'
 import { IncidentCard, KIND_LABEL } from '@/components/incident'
 import { SavedViews } from '@/components/SavedViews'
+import { TimeRangeFilter } from '@/components/TimeRangeFilter'
+import { withRange } from '@/lib/timeRange'
 import { Button } from '@/components/ui/button'
 import { Alert, Card } from '@/components/ui/card'
 import { Input } from '@/components/ui/form'
@@ -40,7 +42,7 @@ export function IncidentsPage() {
   }
   const kinds = params.getAll('kind')
   const page = Number(params.get('page') ?? '1')
-  const query = new URLSearchParams(params)
+  const query = withRange(params)
   query.set('page_size', String(PAGE_SIZE))
 
   const list = useQuery({
@@ -109,10 +111,7 @@ export function IncidentsPage() {
               </option>
             ))}
           </Select>
-          <label className="flex items-center gap-1.5 text-sm">
-            <span className="text-muted-foreground">From</span>
-            <Input type="date" className="w-auto" value={params.get('date_from') ?? ''} onChange={(e) => set('date_from', e.target.value || null)} />
-          </label>
+          <TimeRangeFilter label="Disclosed" />
           <Button variant={params.get('dach') === 'true' ? 'default' : 'outline'} size="sm" onClick={() => set('dach', params.get('dach') === 'true' ? null : 'true')}>
             DACH only (CH · DE · AT)
           </Button>

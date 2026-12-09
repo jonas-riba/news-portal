@@ -17,7 +17,11 @@ repository.
 > connection (Service health, Message center, versions from Intune, Defender exposure, Sign in with Microsoft —
 > [`docs/microsoft-tenant.md`](docs/microsoft-tenant.md)), **Trends** charts, a printable **weekly report**
 > with a scheduled weekly summary, per-user **saved views** and optional **AI summaries** of important news
-> ([`docs/ai-summaries.md`](docs/ai-summaries.md)). See [`docs/implementation-plan.md`](docs/implementation-plan.md) for what is still open.
+> ([`docs/ai-summaries.md`](docs/ai-summaries.md)), with a time-frame filter (presets or custom range) on all
+> list pages, Trends and the report. See [`docs/implementation-plan.md`](docs/implementation-plan.md) for what is still open.
+
+**Start here:** [`docs/setup-guide.md`](docs/setup-guide.md) — the complete setup and operations guide
+(installation, every configuration variable, first steps, daily use, updates, backups, troubleshooting).
 
 ## Stack
 

@@ -35,6 +35,18 @@ export function niceTicks(max: number, count = 4): number[] {
 
 const fmt = (n: number) => n.toLocaleString('de-CH')
 
+const monthName = (iso: string, month: 'short' | 'long') =>
+  new Date(`${iso.slice(0, 7)}-01T12:00:00`).toLocaleDateString('en-GB', { month, year: month === 'short' ? '2-digit' : 'numeric' })
+
+/** Axis label of a period start date (YYYY-MM-DD): "12-07" for weeks, "Mar 26" for months. */
+export function periodTick(iso: string, bucket: 'week' | 'month'): string {
+  return bucket === 'week' ? iso.slice(5) : monthName(iso, 'short')
+}
+
+export function periodTitle(iso: string, bucket: 'week' | 'month'): string {
+  return bucket === 'week' ? `Week of ${iso}` : monthName(iso, 'long')
+}
+
 function useWidth<T extends HTMLElement>() {
   const ref = useRef<T>(null)
   const [width, setWidth] = useState(640)
@@ -198,13 +210,16 @@ export function BarChart({
   series,
   stacked = false,
   ariaLabel,
-  partialLast = false,
+  partial = [],
+  bucket = 'week',
 }: {
   labels: string[]
   series: Series[]
   stacked?: boolean
   ariaLabel: string
-  partialLast?: boolean
+  /** per label: the period is cut by the time frame or not over yet (marked with *) */
+  partial?: boolean[]
+  bucket?: 'week' | 'month'
 }) {
   const [ref, width] = useWidth<HTMLDivElement>()
   const { i, setI, onKey } = useCursor(labels.length)
@@ -271,8 +286,8 @@ export function BarChart({
               })}
               {(k % tickEvery === 0 || k === labels.length - 1) && (
                 <text x={cx} y={H - 6} textAnchor="middle" className="fill-muted-foreground text-[11px]">
-                  {l.slice(5)}
-                  {partialLast && k === labels.length - 1 ? '*' : ''}
+                  {periodTick(l, bucket)}
+                  {partial[k] ? '*' : ''}
                 </text>
               )}
             </g>
@@ -283,7 +298,7 @@ export function BarChart({
         <Tooltip
           x={((M.left + band * i + band / 2) / width) * (ref.current?.clientWidth ?? width)}
           width={ref.current?.clientWidth ?? width}
-          title={`Week of ${labels[i]}${partialLast && i === labels.length - 1 ? ' (so far)' : ''}${stacked ? ` · ${fmt(totals[i] ?? 0)} total` : ''}`}
+          title={`${periodTitle(labels[i] ?? '', bucket)}${partial[i] ? ' (partly)' : ''}${stacked ? ` · ${fmt(totals[i] ?? 0)} total` : ''}`}
           rows={series.map((s) => ({ s, v: s.values[i] ?? null }))}
         />
       )}

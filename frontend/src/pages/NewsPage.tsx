@@ -4,6 +4,8 @@ import { type FormEvent, useEffect, useState } from 'react'
 import { useSearchParams } from 'react-router'
 import { CATEGORY_LABELS, CategoryBadges, EmptyState, ImportanceBadge, PageHeader, Select } from '@/components/common'
 import { SavedViews } from '@/components/SavedViews'
+import { TimeRangeFilter } from '@/components/TimeRangeFilter'
+import { resolveRange, withRange } from '@/lib/timeRange'
 import { Button } from '@/components/ui/button'
 import { Alert, Badge, Card } from '@/components/ui/card'
 import { Input } from '@/components/ui/form'
@@ -39,8 +41,9 @@ export function NewsPage() {
   const [search, setSearch] = useState(params.get('q') ?? '')
   useEffect(() => setSearch(params.get('q') ?? ''), [params])
 
-  const query = new URLSearchParams(params)
+  const query = withRange(params)
   query.set('page_size', String(PAGE_SIZE))
+  const frame = resolveRange(params)
   const newsKey = ['news', query.toString()]
   const news = useQuery({
     queryKey: newsKey,
@@ -65,8 +68,8 @@ export function NewsPage() {
         importance,
         source: params.getAll('source'),
         q: params.get('q') || null,
-        date_from: params.get('date_from') || null,
-        date_to: params.get('date_to') || null,
+        date_from: frame.from,
+        date_to: frame.to,
         bookmarked: params.get('bookmarked') === 'true',
         status: 'unread',
         min_relevance: Number(params.get('min_relevance') ?? 0),
@@ -131,14 +134,7 @@ export function NewsPage() {
             <option value="newest">Newest first</option>
             <option value="relevance">Most relevant first</option>
           </Select>
-          <label className="flex items-center gap-1.5 text-sm">
-            <span className="text-muted-foreground">From</span>
-            <Input type="date" className="w-auto" value={params.get('date_from') ?? ''} onChange={(e) => set('date_from', e.target.value || null)} />
-          </label>
-          <label className="flex items-center gap-1.5 text-sm">
-            <span className="text-muted-foreground">To</span>
-            <Input type="date" className="w-auto" value={params.get('date_to') ?? ''} onChange={(e) => set('date_to', e.target.value || null)} />
-          </label>
+          <TimeRangeFilter />
           <Button
             variant={params.get('bookmarked') === 'true' ? 'default' : 'outline'}
             size="sm"

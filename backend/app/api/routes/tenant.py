@@ -2,8 +2,9 @@
 
 from __future__ import annotations
 
-from datetime import datetime, timedelta
+from datetime import date, datetime, time, timedelta
 from typing import Any, Literal
+from zoneinfo import ZoneInfo
 
 from fastapi import APIRouter, HTTPException, Query, status
 from pydantic import BaseModel
@@ -137,8 +138,19 @@ def _filtered_items(
     active: bool,
     major: bool,
     action: bool,
+    date_from: date | None = None,
+    date_to: date | None = None,
+    tz: str = "UTC",
 ) -> Select:
     stmt = select(TenantItem).where(TenantItem.kind == kind)
+    if date_from or date_to:
+        # last change of the incident / post (Graph lastModifiedDateTime), in local dates
+        when = func.coalesce(TenantItem.last_modified_at, TenantItem.start_at, TenantItem.first_seen_at)
+        zone = ZoneInfo(tz)
+        if date_from:
+            stmt = stmt.where(when >= datetime.combine(date_from, time.min, zone))
+        if date_to:
+            stmt = stmt.where(when < datetime.combine(date_to + timedelta(days=1), time.min, zone))
     if q:
         like = f"%{q.strip()}%"
         stmt = stmt.where(
@@ -161,6 +173,7 @@ def _filtered_items(
 def list_items(
     _: CurrentUser,
     db: DbDep,
+    settings: SettingsDep,
     kind: Literal["issue", "message"] = "issue",
     q: str | None = Query(default=None, max_length=200),
     service: list[str] = Query(default=[]),
@@ -169,10 +182,14 @@ def list_items(
     major: bool = False,
     action: bool = False,
     sort: Literal["updated", "action"] = "updated",
+    date_from: date | None = None,
+    date_to: date | None = None,
     page: int = Query(default=1, ge=1, le=10_000),
     page_size: int = Query(default=25, ge=1, le=100),
 ) -> dict[str, Any]:
-    stmt = _filtered_items(kind, q, service, category, active, major, action)
+    stmt = _filtered_items(
+        kind, q, service, category, active, major, action, date_from, date_to, settings.scheduler_timezone
+    )
     total = db.scalar(select(func.count()).select_from(stmt.subquery())) or 0
     if sort == "action":
         order = (TenantItem.action_required_by.asc().nulls_last(), TenantItem.last_modified_at.desc().nulls_last())

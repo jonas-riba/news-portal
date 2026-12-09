@@ -5,6 +5,8 @@ import { Link, useSearchParams } from 'react-router'
 import { EmptyState, PageHeader, Select } from '@/components/common'
 import { ConfidenceBadge, DevicesBadge, DueBadge, EpssBadge, ExploitBadges, HIGH_EPSS, SeverityBadge, TRIAGE, TriageBadge } from '@/components/vuln'
 import { SavedViews } from '@/components/SavedViews'
+import { TimeRangeFilter } from '@/components/TimeRangeFilter'
+import { withRange } from '@/lib/timeRange'
 import { Button } from '@/components/ui/button'
 import { Alert, Badge, Card } from '@/components/ui/card'
 import { Input, Label } from '@/components/ui/form'
@@ -372,7 +374,7 @@ export function SecurityPage() {
   const triage = params.has('triage') ? params.getAll('triage') : DEFAULT_TRIAGE
   const page = Number(params.get('page') ?? '1')
 
-  const query = new URLSearchParams(params)
+  const query = withRange(params, 'published_from', 'published_to')
   query.delete('confidence')
   confidence.forEach((c) => query.append('confidence', c))
   query.delete('triage')
@@ -434,10 +436,7 @@ export function SecurityPage() {
             <option value="overdue">Overdue</option>
             <option value="week">Due within 7 days (incl. overdue)</option>
           </Select>
-          <label className="flex items-center gap-1.5 text-sm">
-            <span className="text-muted-foreground">Published from</span>
-            <Input type="date" className="w-auto" value={params.get('published_from') ?? ''} onChange={(e) => set('published_from', e.target.value || null)} />
-          </label>
+          <TimeRangeFilter fromKey="published_from" toKey="published_to" label="Published" />
           <Button variant={params.get('exploited') === 'true' ? 'default' : 'outline'} size="sm" onClick={() => set('exploited', params.get('exploited') === 'true' ? null : 'true')}>
             Exploited only
           </Button>

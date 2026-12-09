@@ -1,12 +1,14 @@
 import { useQuery } from '@tanstack/react-query'
 import { ChevronLeft, ChevronRight, Printer } from 'lucide-react'
-import type { ReactNode } from 'react'
+import { type ReactNode, useEffect } from 'react'
 import { Link, useSearchParams } from 'react-router'
 import { PageHeader } from '@/components/common'
+import { TimeRangeFilter } from '@/components/TimeRangeFilter'
 import { SeverityBadge, TRIAGE } from '@/components/vuln'
 import { Button } from '@/components/ui/button'
 import { Alert, Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { api, type WeeklyReport } from '@/lib/api'
+import { withRange } from '@/lib/timeRange'
 import { formatDateTime, safeHref } from '@/lib/utils'
 
 const KIND: Record<string, string> = { breach: 'data breach', ransomware: 'ransomware claim', attack: 'attack report' }
@@ -17,7 +19,7 @@ function shift(day: string, days: number): string {
   return d.toISOString().slice(0, 10)
 }
 
-function Figure({ label, value, before }: { label: string; value: number | null | undefined; before?: number | null }) {
+function Figure({ label, value, before, since }: { label: string; value: number | null | undefined; before?: number | null; since?: string | null }) {
   const diff = value != null && before != null ? value - before : null
   return (
     <div className="rounded-md border p-3 print-plain">
@@ -25,7 +27,7 @@ function Figure({ label, value, before }: { label: string; value: number | null 
       <div className="text-xl font-semibold tabular-nums">{value ?? '—'}</div>
       {diff !== null && (
         <div className="text-xs text-muted-foreground">
-          {diff === 0 ? 'unchanged' : `${diff > 0 ? '+' : '−'}${Math.abs(diff)}`} vs. a week before
+          {diff === 0 ? 'unchanged' : `${diff > 0 ? '+' : '−'}${Math.abs(diff)}`} vs. {since ?? 'the start'}
         </div>
       )}
     </div>
@@ -45,27 +47,39 @@ function Section({ title, children }: { title: string; children: ReactNode }) {
 
 export function ReportPage() {
   const [params, setParams] = useSearchParams()
-  const end = params.get('end')
+  // links in the weekly message use ?end=YYYY-MM-DD (the seven days ending that day)
+  const legacyEnd = /^\d{4}-\d{2}-\d{2}$/.test(params.get('end') ?? '') ? params.get('end') : null
+  useEffect(() => {
+    if (legacyEnd) setParams({ range: 'custom', from: shift(legacyEnd, -6), to: legacyEnd }, { replace: true })
+  }, [legacyEnd, setParams])
+  const frame = withRange(params, 'from', 'to', '7d')
+  const query = new URLSearchParams()
+  for (const k of ['from', 'to']) if (frame.get(k)) query.set(k, frame.get(k) ?? '')
   const q = useQuery({
-    queryKey: ['weekly-report', end],
-    queryFn: () => api<WeeklyReport>(`/api/reports/weekly${end ? `?end=${encodeURIComponent(end)}` : ''}`),
+    queryKey: ['report', query.toString()],
+    queryFn: () => api<WeeklyReport>(`/api/reports/summary?${query.toString()}`),
+    enabled: !legacyEnd,
   })
   const r = q.data
   const v = r?.vulnerabilities
-  const go = (days: number) => r && setParams({ end: shift(r.to, days) }, { replace: true })
+  const weekly = r?.days === 7
+  const unit = weekly ? 'week' : 'period'
+  // previous / next time frame of the same length
+  const go = (dir: -1 | 1) =>
+    r && setParams({ range: 'custom', from: shift(r.from, dir * r.days), to: shift(r.to, dir * r.days) }, { replace: true })
 
   return (
     <>
       <PageHeader
-        title={r ? `Weekly security summary ${r.from} – ${r.to}` : 'Weekly security summary'}
+        title={r ? `${weekly ? 'Weekly security summary' : 'Security summary'} ${r.from} – ${r.to}` : 'Security summary'}
         description={r ? `Generated ${formatDateTime(r.generated_at)} from the Microsoft Intelligence Portal.` : undefined}
         actions={
           <div className="no-print flex flex-wrap gap-2">
-            <Button variant="outline" size="sm" onClick={() => go(-7)} disabled={!r}>
-              <ChevronLeft /> Previous week
+            <Button variant="outline" size="sm" onClick={() => go(-1)} disabled={!r}>
+              <ChevronLeft /> Previous {unit}
             </Button>
-            <Button variant="outline" size="sm" onClick={() => go(7)} disabled={!r || r.current}>
-              Next week <ChevronRight />
+            <Button variant="outline" size="sm" onClick={() => go(1)} disabled={!r || r.current}>
+              Next {unit} <ChevronRight />
             </Button>
             <Button size="sm" onClick={() => window.print()} disabled={!r}>
               <Printer /> Print / save as PDF
@@ -73,13 +87,17 @@ export function ReportPage() {
           </div>
         }
       />
+      <div className="no-print flex flex-wrap items-center gap-2">
+        <TimeRangeFilter fromKey="from" toKey="to" defaultPreset="7d" allowAll={false} label="Report period" />
+        {r && <span className="text-xs text-muted-foreground">· {r.days} days</span>}
+      </div>
       {q.isError && <Alert>Could not build the report: {(q.error as Error).message}</Alert>}
       {r && v && (
         <>
           {!r.current && (
             <Alert variant="info" className="no-print">
-              A past week: current figures come from that day's recorded snapshot (if any); the list of open vulnerabilities is only part of the
-              current week's report.
+              A past {unit}: current figures come from that day's recorded snapshot (if any); the list of open vulnerabilities is only part of the
+              report for a time frame that ends today.
             </Alert>
           )}
           <Section title="Key points">
@@ -92,15 +110,15 @@ export function ReportPage() {
 
           <Section title="Vulnerabilities affecting your products">
             <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-6">
-              <Figure label="Open" value={v.now?.open} before={v.before?.open} />
-              <Figure label="Critical & open" value={v.now?.critical_open} before={v.before?.critical_open} />
-              <Figure label="Exploited & open" value={v.now?.exploited_open} before={v.before?.exploited_open} />
-              <Figure label="Overdue" value={r.sla_enabled ? v.now?.overdue : null} before={v.before?.overdue} />
+              <Figure label="Open" value={v.now?.open} before={v.before?.open} since={v.before_day} />
+              <Figure label="Critical & open" value={v.now?.critical_open} before={v.before?.critical_open} since={v.before_day} />
+              <Figure label="Exploited & open" value={v.now?.exploited_open} before={v.before?.exploited_open} since={v.before_day} />
+              <Figure label="Overdue" value={r.sla_enabled ? v.now?.overdue : null} before={v.before?.overdue} since={v.before_day} />
               <Figure label="Due within 7 days" value={v.due_7d} />
-              <Figure label="EPSS ≥ 10 %" value={v.now?.high_epss} before={v.before?.high_epss} />
+              <Figure label="EPSS ≥ 10 %" value={v.now?.high_epss} before={v.before?.high_epss} since={v.before_day} />
             </div>
             <p className="mt-3">
-              This week: <strong>{v.new_relevant}</strong> new ({(['critical', 'high', 'medium', 'low'] as const)
+              {weekly ? 'This week' : 'In this period'}: <strong>{v.new_relevant}</strong> new ({(['critical', 'high', 'medium', 'low'] as const)
                 .filter((s) => v.new_by_severity[s])
                 .map((s) => `${v.new_by_severity[s]} ${s}`)
                 .join(', ') || 'none'}
@@ -158,7 +176,7 @@ export function ReportPage() {
           {r.tenant && (
             <Section title="Microsoft 365 tenant">
               <p>
-                {r.tenant.active_incidents} active service incident{r.tenant.active_incidents === 1 ? '' : 's'} · {r.tenant.new_incidents} new this week ·{' '}
+                {r.tenant.active_incidents} active service incident{r.tenant.active_incidents === 1 ? '' : 's'} · {r.tenant.new_incidents} new {weekly ? 'this week' : 'in this period'} ·{' '}
                 {r.tenant.major_changes} major change{r.tenant.major_changes === 1 ? '' : 's'} announced.
               </p>
               {r.tenant.action_required.length > 0 && (
@@ -175,7 +193,7 @@ export function ReportPage() {
 
           <Section title="Cyberattacks">
             <p>
-              {r.incidents.total} reported this week ({r.incidents.breaches} breaches, {r.incidents.ransomware} ransomware claims — unverified), {r.incidents.dach}{' '}
+              {r.incidents.total} reported {weekly ? 'this week' : 'in this period'} ({r.incidents.breaches} breaches, {r.incidents.ransomware} ransomware claims — unverified), {r.incidents.dach}{' '}
               in Switzerland, Germany or Austria.
             </p>
             {r.incidents.dach_list.length > 0 && (

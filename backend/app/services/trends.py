@@ -101,55 +101,105 @@ def week_start(d: date) -> date:
     return d - timedelta(days=d.weekday())
 
 
-def trends(db: Session, tz: str, days: int, now: datetime | None = None) -> dict[str, Any]:
+def month_start(d: date) -> date:
+    return d.replace(day=1)
+
+
+MAX_SPAN_DAYS = 3 * 366  # three years
+WEEKLY_UP_TO_DAYS = 184  # longer time frames are grouped by month so the bars stay readable
+
+
+def trends(
+    db: Session,
+    tz: str,
+    days: int | None = None,
+    now: datetime | None = None,
+    start: date | None = None,
+    end: date | None = None,
+) -> dict[str, Any]:
+    """Daily snapshots and per-period flows for `start`..`end` (inclusive local dates).
+
+    Give either `days` (the last N days up to `end`) or `start`; `end` defaults to today and is never
+    later than today. Periods are calendar weeks (from Monday) or, for long time frames, calendar months;
+    only events inside the time frame are counted, so a cut first / last period is marked `partial`.
+    """
     now = now or utcnow()
     zone = ZoneInfo(tz)
     today = now.astimezone(zone).date()
-    first_day = today - timedelta(days=days - 1)
-    first_week = week_start(first_day)
-    since = datetime.combine(first_week, datetime.min.time(), zone)
+    end = min(end or today, today)
+    if start is None:
+        start = end - timedelta(days=(days or 90) - 1)
+    if start > end:
+        raise ValueError("The start date must not be after the end date.")
+    span = (end - start).days + 1
+    if span > MAX_SPAN_DAYS:
+        raise ValueError(f"The time frame may span at most {MAX_SPAN_DAYS} days.")
+    bucket = "week" if span <= WEEKLY_UP_TO_DAYS else "month"
+    bucket_of = week_start if bucket == "week" else month_start
 
-    snaps = db.scalars(select(MetricSnapshot).where(MetricSnapshot.day >= first_day).order_by(MetricSnapshot.day)).all()
+    def next_bucket(d: date) -> date:
+        if bucket == "week":
+            return d + timedelta(days=7)
+        return (d.replace(day=28) + timedelta(days=4)).replace(day=1)
 
-    def local_week(ts: datetime | None) -> date | None:
-        return week_start(ts.astimezone(zone).date()) if ts else None
+    since = datetime.combine(start, datetime.min.time(), zone)
+    until = datetime.combine(end + timedelta(days=1), datetime.min.time(), zone)
+
+    snaps = db.scalars(
+        select(MetricSnapshot)
+        .where(MetricSnapshot.day >= start, MetricSnapshot.day <= end)
+        .order_by(MetricSnapshot.day)
+    ).all()
+
+    def local_bucket(ts: datetime | None) -> date | None:
+        return bucket_of(ts.astimezone(zone).date()) if ts else None
 
     first_rel = first_relevant_at()
     new_rel = Counter(
-        local_week(ts)
-        for ts in db.scalars(select(first_rel).select_from(Vulnerability).where(_relevant(), first_rel >= since)).all()
+        local_bucket(ts)
+        for ts in db.scalars(
+            select(first_rel).select_from(Vulnerability).where(_relevant(), first_rel >= since, first_rel < until)
+        ).all()
     )
     decided = Counter(
-        local_week(ts)
+        local_bucket(ts)
         for ts in db.scalars(
             select(VulnerabilityTriage.updated_at).where(
-                VulnerabilityTriage.status.in_(HANDLED), VulnerabilityTriage.updated_at >= since
+                VulnerabilityTriage.status.in_(HANDLED),
+                VulnerabilityTriage.updated_at >= since,
+                VulnerabilityTriage.updated_at < until,
             )
         ).all()
     )
-    attacks = db.execute(select(Incident.disclosed_at, Incident.country).where(Incident.disclosed_at >= since)).all()
-    inc_all = Counter(local_week(ts) for ts, _ in attacks)
-    inc_dach = Counter(local_week(ts) for ts, c in attacks if c in DACH)
+    attacks = db.execute(
+        select(Incident.disclosed_at, Incident.country).where(
+            Incident.disclosed_at >= since, Incident.disclosed_at < until
+        )
+    ).all()
+    inc_all = Counter(local_bucket(ts) for ts, _ in attacks)
+    inc_dach = Counter(local_bucket(ts) for ts, c in attacks if c in DACH)
 
-    weeks = []
-    w = first_week
-    while w <= today:
-        weeks.append(
+    periods = []
+    b = bucket_of(start)
+    while b <= end:
+        nb = next_bucket(b)
+        periods.append(
             {
-                "week": w.isoformat(),
-                "partial": w + timedelta(days=6) > today,
-                "new_relevant": new_rel.get(w, 0),
-                "decided": decided.get(w, 0),
-                "incidents": inc_all.get(w, 0),
-                "incidents_dach": inc_dach.get(w, 0),
+                "period": b.isoformat(),
+                "partial": b < start or nb - timedelta(days=1) > end,
+                "new_relevant": new_rel.get(b, 0),
+                "decided": decided.get(b, 0),
+                "incidents": inc_all.get(b, 0),
+                "incidents_dach": inc_dach.get(b, 0),
             }
         )
-        w += timedelta(days=7)
+        b = nb
     return {
-        "days": days,
-        "from": first_day.isoformat(),
-        "to": today.isoformat(),
+        "days": span,
+        "from": start.isoformat(),
+        "to": end.isoformat(),
+        "bucket": bucket,
         "daily": [{"day": s.day.isoformat(), **s.values} for s in snaps],
-        "weekly": weeks,
+        "periods": periods,
         "first_snapshot": (db.scalar(select(func.min(MetricSnapshot.day))) or None),
     }

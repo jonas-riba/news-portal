@@ -4,6 +4,8 @@ import { type FormEvent, useEffect, useState } from 'react'
 import { Link, useSearchParams } from 'react-router'
 import { EmptyState, PageHeader, RunNowButton, Select, StatCard } from '@/components/common'
 import { SavedViews } from '@/components/SavedViews'
+import { TimeRangeFilter } from '@/components/TimeRangeFilter'
+import { withRange } from '@/lib/timeRange'
 import { Button } from '@/components/ui/button'
 import { Alert, Badge, Card } from '@/components/ui/card'
 import { Input } from '@/components/ui/form'
@@ -118,7 +120,7 @@ export function TenantPage() {
   }
   const switchKind = (k: TenantKind) => setParams(k === 'issue' ? {} : { kind: k }, { replace: true })
   const page = Number(params.get('page') ?? '1')
-  const query = new URLSearchParams(params)
+  const query = withRange(params)
   query.set('kind', kind)
   query.set('page_size', String(PAGE_SIZE))
 
@@ -270,6 +272,7 @@ export function TenantPage() {
                   </option>
                 ))}
               </Select>
+              <TimeRangeFilter label="Last updated" />
               {kind === 'issue' ? (
                 toggle('active', 'Active only')
               ) : (

@@ -13,24 +13,51 @@ from app.api.deps import CurrentUser, DbDep, SettingsDep
 from app.models import Article, SavedView
 from app.models.insights import SAVED_VIEW_PAGES
 from app.news import ai_summary
-from app.services.trends import trends
+from app.services.trends import MAX_SPAN_DAYS, trends
 from app.services.weekly_report import build_report
 
 router = APIRouter(tags=["insights"])
 MAX_VIEWS = 30
-TREND_RANGES = (30, 90, 180, 365)
 
 
 @router.get("/api/trends")
-def get_trends(_: CurrentUser, db: DbDep, settings: SettingsDep, days: int = 90) -> dict[str, Any]:
-    if days not in TREND_RANGES:
-        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, f"days must be one of {TREND_RANGES}")
-    return trends(db, settings.scheduler_timezone, days)
+def get_trends(
+    _: CurrentUser,
+    db: DbDep,
+    settings: SettingsDep,
+    days: int = Query(default=90, ge=1, le=MAX_SPAN_DAYS),
+    date_from: date | None = Query(default=None, alias="from"),
+    date_to: date | None = Query(default=None, alias="to"),
+) -> dict[str, Any]:
+    """The last `days` days, or any time frame `from`..`to` (inclusive, up to three years)."""
+    try:
+        return trends(db, settings.scheduler_timezone, days, start=date_from, end=date_to)
+    except ValueError as e:
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, str(e)) from e
+
+
+def _report(db: DbDep, settings: SettingsDep, start: date | None, end: date | None) -> dict[str, Any]:
+    try:
+        return build_report(db, settings, end, start=start)
+    except ValueError as e:
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, str(e)) from e
+
+
+@router.get("/api/reports/summary")
+def summary_report(
+    _: CurrentUser,
+    db: DbDep,
+    settings: SettingsDep,
+    date_from: date | None = Query(default=None, alias="from"),
+    date_to: date | None = Query(default=None, alias="to"),
+) -> dict[str, Any]:
+    """Management summary for `from`..`to` (default: the last seven days; at most one year)."""
+    return _report(db, settings, date_from, date_to)
 
 
 @router.get("/api/reports/weekly")
 def weekly_report(_: CurrentUser, db: DbDep, settings: SettingsDep, end: date | None = None) -> dict[str, Any]:
-    return build_report(db, settings, end)
+    return _report(db, settings, None, end)
 
 
 class SavedViewIn(BaseModel):

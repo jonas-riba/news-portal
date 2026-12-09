@@ -1,12 +1,12 @@
 """Trends (daily snapshots, weekly flows), the weekly management summary and saved views."""
 
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
 
 from sqlalchemy import select, update
 
 from app.config import get_settings
 from app.core.security import hash_password
-from app.models import Incident, MetricSnapshot, Source, User, VulnerabilityMatch
+from app.models import Incident, MetricSnapshot, Source, TenantItem, User, VulnerabilityMatch
 from app.models.base import utcnow
 from app.notify import channels, service, weekly
 from app.services.trends import take_snapshot, trends, week_start
@@ -75,14 +75,15 @@ def test_trends_weekly_flows_and_daily_series(db):
     db.commit()
     t = trends(db, TZ, 30)
     assert len(t["daily"]) == 1 and t["daily"][0]["handled"] == 1 and t["daily"][0]["open"] == 1
-    weeks = {w["week"]: w for w in t["weekly"]}
+    weeks = {w["period"]: w for w in t["periods"]}
+    assert t["bucket"] == "week"
     assert all(datetime.fromisoformat(w).weekday() == 0 for w in weeks)  # Monday-based weeks
     assert sum(w["new_relevant"] for w in weeks.values()) == 2
     assert max(w["new_relevant"] for w in weeks.values()) == 2
     assert sum(w["decided"] for w in weeks.values()) == 1
     assert sum(w["incidents"] for w in weeks.values()) == 3
     assert sum(w["incidents_dach"] for w in weeks.values()) == 2
-    assert t["weekly"][-1]["partial"] is True or t["weekly"][-1]["week"] == week_start(utcnow().date()).isoformat()
+    assert t["periods"][-1]["partial"] is True or t["periods"][-1]["period"] == week_start(utcnow().date()).isoformat()
 
 
 def test_weekly_report_counts_and_highlights(db, settings):
@@ -132,7 +133,15 @@ def test_weekly_config_validation(db):
 def test_trends_and_report_endpoints(client):
     login(client)
     assert client.get("/api/trends?days=90").json()["days"] == 90
-    assert client.get("/api/trends?days=7").status_code == 422
+    assert client.get("/api/trends?days=7").json()["days"] == 7
+    assert client.get("/api/trends?days=0").status_code == 422
+    assert client.get("/api/trends?from=2026-12-01&to=2026-11-01").status_code == 422
+    assert client.get("/api/trends?from=2020-01-01&to=2026-01-01").status_code == 422  # more than three years
+    r = client.get("/api/reports/summary?from=2026-11-01&to=2026-11-30").json()
+    assert r["from"] == "2026-11-01" and r["to"] == "2026-11-30" and r["days"] == 30
+    assert any("in this period" in h for h in r["highlights"])
+    assert client.get("/api/reports/summary").json()["days"] == 7
+    assert client.get("/api/reports/summary?from=2025-01-01&to=2026-06-01").status_code == 422  # over a year
     r = client.get("/api/reports/weekly?end=2026-12-06").json()
     assert r["from"] == "2026-11-30" and r["to"] == "2026-12-06" and r["current"] is False
 
@@ -287,3 +296,71 @@ def test_ai_settings_endpoint(client):
     assert r["configured"] is False and r["news_summaries"] is False and r["model"]
     r = client.put("/api/ai", headers={"X-CSRF-Token": csrf}, json={"news_summaries": True}).json()
     assert r["news_summaries"] is True
+
+
+def test_trends_custom_time_frame_counts_only_inside_and_groups_long_ranges_by_month(db):
+    now = datetime(2026, 12, 9, 12, tzinfo=UTC)
+    for n, (y, m, d) in enumerate([(2026, 3, 2), (2026, 3, 20), (2026, 5, 31), (2026, 6, 1), (2026, 11, 30)]):
+        db.add(
+            Incident(
+                source_id=_incident_source(db),
+                external_id=f"m{n}",
+                kind="breach",
+                verification="verified",
+                organisation=f"Org m{n}",
+                title=f"Org m{n}",
+                url=f"https://example.com/m{n}",
+                country="CH" if n % 2 else "US",
+                disclosed_at=datetime(y, m, d, 12, tzinfo=UTC),
+            )
+        )
+    db.add(MetricSnapshot(day=date(2026, 4, 1), values={"open": 3}, taken_at=now))
+    db.add(MetricSnapshot(day=date(2026, 7, 1), values={"open": 5}, taken_at=now))
+    db.commit()
+
+    # Seven months: grouped by calendar month, March is cut (starts on the 10th), events outside are ignored
+    t = trends(db, TZ, start=date(2026, 3, 10), end=date(2026, 9, 30), now=now)
+    assert t["bucket"] == "month" and t["from"] == "2026-03-10" and t["to"] == "2026-09-30"
+    by = {p["period"]: p for p in t["periods"]}
+    assert list(by)[:2] == ["2026-03-01", "2026-04-01"] and list(by)[-1] == "2026-09-01"
+    assert by["2026-03-01"]["partial"] is True and by["2026-03-01"]["incidents"] == 1  # 2 March is outside
+    assert by["2026-04-01"]["partial"] is False
+    assert by["2026-05-01"]["incidents"] == 1 and by["2026-06-01"]["incidents"] == 1
+    assert sum(p["incidents"] for p in t["periods"]) == 3  # 30 November is after the end
+    assert [d["day"] for d in t["daily"]] == ["2026-04-01", "2026-07-01"]
+
+    # A short custom time frame stays weekly; the end is never in the future
+    t = trends(db, TZ, start=date(2026, 11, 20), end=date(2027, 1, 31), now=now)
+    assert t["bucket"] == "week" and t["to"] == "2026-12-09"
+    assert sum(p["incidents"] for p in t["periods"]) == 1
+
+
+def _incident_source(db):
+    src = db.scalar(select(Source).where(Source.key == "inc"))
+    if src is None:
+        src = Source(key="inc", name="inc", kind="rss", section="incidents", url="https://example.com/inc")
+        db.add(src)
+        db.flush()
+    return src.id
+
+
+def test_tenant_items_filter_by_time_frame(client, db):
+    for n, day in enumerate((date(2026, 11, 3), date(2026, 11, 25), date(2026, 12, 5))):
+        db.add(
+            TenantItem(
+                kind="issue",
+                external_id=f"EX{n}",
+                title=f"Issue {n}",
+                services=["Exchange Online"],
+                category="incident",
+                status="serviceRestored",
+                is_resolved=True,
+                last_modified_at=datetime(day.year, day.month, day.day, 10, tzinfo=UTC),
+            )
+        )
+    db.commit()
+    login(client)
+    r = client.get("/api/tenant/items", params={"kind": "issue", "date_from": "2026-11-20", "date_to": "2026-12-01"})
+    assert [i["external_id"] for i in r.json()["items"]] == ["EX1"]
+    r = client.get("/api/tenant/items", params={"kind": "issue", "date_from": "2026-11-20"})
+    assert r.json()["total"] == 2

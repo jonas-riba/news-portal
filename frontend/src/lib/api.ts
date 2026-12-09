@@ -554,8 +554,9 @@ export interface TrendSnapshot {
   exposed_cves?: number
 }
 
-export interface TrendWeek {
-  week: string
+export interface TrendPeriod {
+  /** first day of the week (Monday) or month */
+  period: string
   partial: boolean
   new_relevant: number
   decided: number
@@ -567,8 +568,9 @@ export interface Trends {
   days: number
   from: string
   to: string
+  bucket: 'week' | 'month'
   daily: TrendSnapshot[]
-  weekly: TrendWeek[]
+  periods: TrendPeriod[]
   first_snapshot: string | null
 }
 
@@ -588,6 +590,7 @@ export interface ReportCve {
 export interface WeeklyReport {
   from: string
   to: string
+  days: number
   generated_at: string
   current: boolean
   sla_enabled: boolean
