@@ -3,9 +3,11 @@ import {
   Building2,
   CalendarCheck,
   Crosshair,
+  FileText,
   History,
   KeyRound,
   LayoutDashboard,
+  LineChart,
   LogOut,
   Menu,
   Newspaper,
@@ -38,6 +40,8 @@ export const NAV = [
   { to: '/patch-tuesday', label: 'Patch Tuesday', icon: CalendarCheck },
   { to: '/cyberattacks', label: 'Cyberattacks', icon: Crosshair },
   { to: '/tenant', label: 'Microsoft 365 Tenant', icon: Building2 },
+  { to: '/trends', label: 'Trends', icon: LineChart },
+  { to: '/report', label: 'Weekly Report', icon: FileText },
   { to: '/products', label: 'Monitored Products', icon: Boxes },
   { to: '/sources', label: 'Sources', icon: Rss },
   { to: '/collection', label: 'Collection History', icon: History },
@@ -123,9 +127,9 @@ export function AppLayout({ children }: { children: ReactNode }) {
   useEffect(() => setOpen(false), [location.pathname])
 
   return (
-    <div className="min-h-dvh lg:grid lg:grid-cols-[16rem_1fr]">
+    <div className="min-h-dvh lg:grid lg:grid-cols-[16rem_1fr] print:block">
       {/* desktop sidebar */}
-      <aside className="sticky top-0 hidden h-dvh flex-col gap-6 border-r bg-card py-5 lg:flex">
+      <aside className="no-print sticky top-0 hidden h-dvh flex-col gap-6 border-r bg-card py-5 lg:flex">
         <Brand />
         <div className="flex-1 overflow-y-auto px-3">
           <NavItems />
@@ -136,7 +140,7 @@ export function AppLayout({ children }: { children: ReactNode }) {
       </aside>
 
       {/* mobile top bar + drawer */}
-      <header className="sticky top-0 z-30 flex h-14 items-center gap-2 border-b bg-card/95 px-3 backdrop-blur lg:hidden">
+      <header className="no-print sticky top-0 z-30 flex h-14 items-center gap-2 border-b bg-card/95 px-3 backdrop-blur lg:hidden">
         <Button variant="ghost" size="icon" aria-label="Open navigation" onClick={() => setOpen(true)}>
           <Menu />
         </Button>

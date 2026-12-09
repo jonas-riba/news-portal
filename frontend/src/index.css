@@ -22,6 +22,11 @@
   --warning: oklch(0.72 0.16 70);
   --ring: oklch(0.55 0.18 262);
   --radius: 0.6rem;
+  /* Chart series (validated categorical slots 1–3: blue, orange, aqua — CVD-safe as a set). */
+  --series-1: #257de0;
+  --series-2: #f47230;
+  --series-3: #00b894;
+  --chart-grid: #e7e7e7;
 }
 
 @media (prefers-color-scheme: dark) {
@@ -45,6 +50,26 @@
     --success: oklch(0.72 0.15 150);
     --warning: oklch(0.8 0.15 75);
     --ring: oklch(0.65 0.17 260);
+    --series-1: #338ced;
+    --series-2: #e76624;
+    --series-3: #00a888;
+    --chart-grid: #303030;
+  }
+}
+
+/* Printable report: only the report content, no navigation. */
+@media print {
+  .no-print {
+    display: none !important;
+  }
+  body {
+    background: white;
+    color: black;
+  }
+  .print-plain {
+    border: none !important;
+    box-shadow: none !important;
+    break-inside: avoid;
   }
 }
 

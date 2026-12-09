@@ -28,9 +28,11 @@ from app.integrations import tenant
 from app.integrations.microsoft import MicrosoftClient
 from app.models import CollectionRun, CollectionRunStep, DeviceExposure, Product, Source
 from app.models.base import utcnow
+from app.news import ai_summary
 from app.news.ingest import ingest_items
-from app.notify.service import notify_after_run
+from app.notify.service import maybe_send_weekly, notify_after_run
 from app.services.maintenance import apply_retention
+from app.services.trends import take_snapshot
 from app.vulns.epss import collect_epss
 from app.vulns.kev import collect_kev
 from app.vulns.matching import rematch
@@ -364,7 +366,24 @@ def execute_run(run_id: int, fetcher_factory: Callable[..., Fetcher] = Fetcher) 
                 vuln_stats,
             )
 
+            if ai_summary.enabled(db, settings):
+                _vuln_step(
+                    db,
+                    run,
+                    "ai-summaries",
+                    lambda: ai_summary.summarise_recent(db, settings),
+                    vuln_failures,
+                    vuln_stats,
+                )
             _vuln_step(db, run, "retention", lambda: apply_retention(db), vuln_failures, vuln_stats)
+            _vuln_step(
+                db,
+                run,
+                "snapshot",
+                lambda: take_snapshot(db, settings.scheduler_timezone),
+                vuln_failures,
+                vuln_stats,
+            )
 
             failed_news = totals["failed_sources"]
             failed_incidents = incident_totals["failed_sources"]
@@ -391,6 +410,8 @@ def execute_run(run_id: int, fetcher_factory: Callable[..., Fetcher] = Fetcher) 
         # Step 11: digest to Teams / email (never fails the run)
         try:
             notify_after_run(db, settings, run)
+            db.commit()
+            maybe_send_weekly(db, settings)
             db.commit()
         except Exception:  # noqa: BLE001
             db.rollback()

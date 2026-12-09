@@ -16,6 +16,7 @@ from app.api.routes import (
     collection,
     dashboard,
     incidents,
+    insights,
     news,
     notifications,
     patch_tuesday,
@@ -104,5 +105,6 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(sla.router)
     app.include_router(retention.router)
     app.include_router(tenant.router)
+    app.include_router(insights.router)
     _mount_spa(app, settings.static_dir)
     return app

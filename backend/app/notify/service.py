@@ -11,6 +11,7 @@ import logging
 import re
 from datetime import datetime, timedelta
 from typing import Any
+from zoneinfo import ZoneInfo
 
 from sqlalchemy.orm import Session
 
@@ -18,9 +19,10 @@ from app.config import Settings
 from app.models import AppSetting, CollectionRun
 from app.models.base import utcnow
 from app.news.text import is_web_url
-from app.notify import channels
+from app.notify import channels, weekly
 from app.notify.digest import Digest, build_digest
 from app.services.maintenance import backup_problem
+from app.services.weekly_report import build_report
 
 log = logging.getLogger(__name__)
 
@@ -35,6 +37,8 @@ DEFAULTS: dict[str, Any] = {
     "vulnerabilities": True,
     "tenant": True,
     "incidents": "dach",  # dach | all | off
+    "weekly": False,  # weekly management summary
+    "weekly_day": 0,  # 0 = Monday … 6 = Sunday (local time zone), sent after that day's first run
 }
 EMAIL_RE = re.compile(r"^[^@\s,;<>]+@[^@\s,;<>]+\.[^@\s,;<>]+$")
 
@@ -49,6 +53,10 @@ def validate_config(cfg: dict[str, Any]) -> dict[str, Any]:
     for k in ("teams", "email", "news", "vulnerabilities", "tenant"):
         if not isinstance(out[k], bool):
             raise ValueError(f"{k} must be true or false")
+    if not isinstance(out["weekly"], bool):
+        raise ValueError("weekly must be true or false")
+    if not isinstance(out["weekly_day"], int) or isinstance(out["weekly_day"], bool) or not 0 <= out["weekly_day"] <= 6:
+        raise ValueError("weekly_day must be 0 (Monday) to 6 (Sunday)")
     if out["incidents"] not in ("dach", "all", "off"):
         raise ValueError("incidents must be dach, all or off")
     to = [str(x).strip() for x in out["email_to"] or [] if str(x).strip()]
@@ -165,6 +173,63 @@ def notify_after_run(db: Session, settings: Settings, run: CollectionRun | None 
     _save_state(db, state)
     log.info("notification processed", extra={"headline": result["headline"], **result["channels"]})
     return result
+
+
+def send_weekly(db: Session, settings: Settings, now: datetime | None = None) -> dict[str, str]:
+    """Build the weekly summary for the last seven days and deliver it to every active channel."""
+    cfg = load_config(db)
+    chans = active_channels(cfg, settings)
+    if not chans:
+        return {}
+    r = build_report(db, settings, now=now)
+    results: dict[str, str] = {}
+    for ch in chans:
+        try:
+            if ch == "teams":
+                channels.send_teams(settings, weekly.adaptive_card(r, cfg["portal_url"]))
+            else:
+                channels.send_email(
+                    settings,
+                    cfg["email_to"],
+                    weekly.subject(r),
+                    weekly.render_text(r, cfg["portal_url"]),
+                    weekly.render_html(r, cfg["portal_url"]),
+                )
+            results[ch] = "ok"
+        except channels.DeliveryError as e:
+            results[ch] = str(e)
+            log.warning("weekly summary delivery failed", extra={"channel": ch, "error": str(e)})
+    return results
+
+
+def weekly_due(cfg: dict[str, Any], state: dict[str, Any], now: datetime, tz: str) -> str | None:
+    """The ISO week key if the weekly summary should go out now (right weekday, not sent this week)."""
+    if not cfg.get("weekly"):
+        return None
+    local = now.astimezone(ZoneInfo(tz))
+    if local.weekday() != cfg.get("weekly_day", 0):
+        return None
+    year, week, _ = local.isocalendar()
+    key = f"{year}-W{week:02d}"
+    return None if state.get("weekly_sent") == key else key
+
+
+def maybe_send_weekly(db: Session, settings: Settings, now: datetime | None = None) -> dict[str, Any] | None:
+    cfg = load_config(db)
+    if not active_channels(cfg, settings):
+        return None
+    now = now or utcnow()
+    state = load_state(db)
+    key = weekly_due(cfg, state, now, settings.scheduler_timezone)
+    if key is None:
+        return None
+    results = send_weekly(db, settings, now)
+    record = {"at": now.isoformat(), "week": key, "channels": results}
+    if any(v == "ok" for v in results.values()):
+        state["weekly_sent"] = key  # a failed delivery is retried after the next run that day
+    state["weekly_last"] = record
+    _save_state(db, state)
+    return record
 
 
 def preview(db: Session, now: datetime | None = None, tz: str = "UTC") -> Digest:

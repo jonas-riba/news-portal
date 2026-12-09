@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Bell, Eye, Send } from 'lucide-react'
 import { type ReactNode, useEffect, useState } from 'react'
+import { Link } from 'react-router'
 import { Select, Switch } from '@/components/common'
 import { Button } from '@/components/ui/button'
 import { Alert, Badge, Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
@@ -40,6 +41,8 @@ function ChannelRow({
   )
 }
 
+const WEEKDAYS = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday']
+
 export function NotificationsCard() {
   const qc = useQueryClient()
   const state = useQuery({ queryKey: ['notifications'], queryFn: () => api<NotificationState>('/api/notifications') })
@@ -62,6 +65,7 @@ export function NotificationsCard() {
     },
   })
   const test = useMutation({ mutationFn: () => api<{ results: Record<string, string> }>('/api/notifications/test', { method: 'POST' }) })
+  const weeklyNow = useMutation({ mutationFn: () => api<{ results: Record<string, string> }>('/api/notifications/weekly', { method: 'POST' }) })
   const preview = useMutation({ mutationFn: () => api<NotificationPreview>('/api/notifications/preview') })
 
   const s = state.data
@@ -127,6 +131,52 @@ export function NotificationsCard() {
                   </Select>
                 </label>
               </div>
+            </div>
+            <div className="flex flex-wrap items-center gap-3 rounded-md border p-3 text-sm">
+              <label className="flex items-center gap-2">
+                <Switch label="Weekly management summary" checked={cfg.weekly ?? false} onChange={(v) => set('weekly', v)} /> Weekly management
+                summary
+              </label>
+              <label className="flex items-center gap-2">
+                <span className="text-muted-foreground">every</span>
+                <Select
+                  aria-label="Weekday of the weekly summary"
+                  value={String(cfg.weekly_day ?? 0)}
+                  disabled={!cfg.weekly}
+                  onChange={(e) => set('weekly_day', Number(e.target.value))}
+                >
+                  {WEEKDAYS.map((d, k) => (
+                    <option key={d} value={k}>
+                      {d}
+                    </option>
+                  ))}
+                </Select>
+                <span className="text-muted-foreground">after the first run</span>
+              </label>
+              <Button
+                size="sm"
+                variant="outline"
+                disabled={dirty || weeklyNow.isPending || s.active.length === 0}
+                onClick={() => weeklyNow.mutate()}
+              >
+                <Send /> Send summary now
+              </Button>
+              <Link className="text-xs text-primary hover:underline" to="/report">
+                Open the report
+              </Link>
+              {weeklyNow.data && (
+                <span className="text-xs">
+                  {Object.entries(weeklyNow.data.results)
+                    .map(([ch, r]) => `${ch === 'teams' ? 'Teams' : 'Email'}: ${r === 'ok' ? 'sent ✓' : r}`)
+                    .join(' · ')}
+                </span>
+              )}
+              {weeklyNow.isError && <span className="text-xs text-destructive">{(weeklyNow.error as Error).message}</span>}
+              {s.weekly_last && (
+                <span className="w-full text-xs text-muted-foreground">
+                  Last weekly summary {formatDateTime(s.weekly_last.at)} ({s.weekly_last.week})
+                </span>
+              )}
             </div>
             <div className="flex flex-wrap items-center gap-2">
               <Button size="sm" disabled={!dirty || save.isPending} onClick={() => save.mutate()}>

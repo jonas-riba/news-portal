@@ -112,6 +112,8 @@ export interface Article {
   collected_at: string
   content_changed_at: string | null
   summary: string
+  /** Optional Claude summary (AI_SUMMARIES) — always shown labelled as AI-generated. */
+  ai_summary?: string | null
   categories: string[]
   categorisation_confidence: number
   relevance_score: number
@@ -390,6 +392,9 @@ export interface NotificationConfig {
   incidents: 'dach' | 'all' | 'off'
   /** Microsoft 365 tenant section (new incidents, important Message center posts) — only when the tenant is connected. */
   tenant: boolean
+  weekly: boolean
+  /** 0 = Monday … 6 = Sunday */
+  weekly_day: number
 }
 
 export interface NotificationState {
@@ -397,6 +402,7 @@ export interface NotificationState {
   available: { teams: boolean; email: boolean }
   active: string[]
   last: { at: string; since: string; headline: string; channels: Record<string, string>; skipped?: string } | null
+  weekly_last?: { at: string; week: string; channels: Record<string, string> } | null
 }
 
 export interface NotificationPreview {
@@ -532,4 +538,103 @@ export interface DefenderExposure {
   products: { name: string; vendor: string; versions: string[]; devices: number }[]
   fixing_kbs: string[]
   updated_at: string
+}
+
+// ---- insights: trends, weekly report, saved views, AI ------------------------------------------------
+export interface TrendSnapshot {
+  day: string
+  open: number
+  critical_open: number
+  exploited_open: number
+  overdue: number | null
+  high_epss: number
+  in_progress: number
+  handled: number
+  tenant_incidents?: number
+  exposed_cves?: number
+}
+
+export interface TrendWeek {
+  week: string
+  partial: boolean
+  new_relevant: number
+  decided: number
+  incidents: number
+  incidents_dach: number
+}
+
+export interface Trends {
+  days: number
+  from: string
+  to: string
+  daily: TrendSnapshot[]
+  weekly: TrendWeek[]
+  first_snapshot: string | null
+}
+
+export interface ReportCve {
+  cve_id: string
+  title: string
+  severity: Severity
+  cvss_score: number | null
+  exploited: boolean
+  is_kev: boolean
+  epss_score: number | null
+  due_date: string | null
+  triage: TriageStatus
+  products: string[]
+}
+
+export interface WeeklyReport {
+  from: string
+  to: string
+  generated_at: string
+  current: boolean
+  sla_enabled: boolean
+  highlights: string[]
+  vulnerabilities: {
+    new_relevant: number
+    new_by_severity: Partial<Record<Severity, number>>
+    new_exploited: number
+    decided: Record<'patched' | 'not_affected' | 'risk_accepted', number>
+    now: Omit<TrendSnapshot, 'day'> | null
+    before: Omit<TrendSnapshot, 'day'> | null
+    before_day: string | null
+    due_7d: number | null
+    top_open: ReportCve[]
+  }
+  patch_tuesday: { release: string; relevant: number; exploited: number; handled: number; in_progress: number } | null
+  incidents: {
+    total: number
+    ransomware: number
+    breaches: number
+    dach: number
+    dach_list: { title: string; country: string; kind: IncidentKind; verification: string; disclosed_at: string; url: string }[]
+  }
+  tenant: {
+    new_incidents: number
+    active_incidents: number
+    major_changes: number
+    action_required: { external_id: string; title: string; action_required_by: string }[]
+  } | null
+  news: { title: string; url: string; source: string; importance: Importance; summary: string; ai_summary: string | null }[]
+  operations: { runs: number; failed: number; partial: number; backup: BackupStatus }
+}
+
+export type SavedViewPage = 'news' | 'security' | 'cyberattacks' | 'tenant'
+
+export interface SavedView {
+  id: number
+  page: SavedViewPage
+  name: string
+  query: string
+  created_at: string
+}
+
+export interface AiState {
+  configured: boolean
+  model: string
+  per_run: number
+  news_summaries: boolean
+  summarised: number
 }

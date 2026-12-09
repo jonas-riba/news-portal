@@ -50,6 +50,9 @@ services:
       ENTRA_ADMIN_ROLE: ${ENTRA_ADMIN_ROLE:-Portal.Admin}
       ENTRA_READER_ROLE: ${ENTRA_READER_ROLE:-Portal.Reader}
       ENTRA_REDIRECT_URI: ${ENTRA_REDIRECT_URI:-}
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+      AI_SUMMARY_MODEL: ${AI_SUMMARY_MODEL:-claude-opus-5-5}
+      AI_SUMMARIES_PER_RUN: ${AI_SUMMARIES_PER_RUN:-20}
     depends_on:
       db:
         condition: service_healthy
@@ -104,6 +107,9 @@ services:
       ENTRA_ADMIN_ROLE: ${ENTRA_ADMIN_ROLE:-Portal.Admin}
       ENTRA_READER_ROLE: ${ENTRA_READER_ROLE:-Portal.Reader}
       ENTRA_REDIRECT_URI: ${ENTRA_REDIRECT_URI:-}
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+      AI_SUMMARY_MODEL: ${AI_SUMMARY_MODEL:-claude-opus-5-5}
+      AI_SUMMARIES_PER_RUN: ${AI_SUMMARIES_PER_RUN:-20}
     depends_on:
       db:
         condition: service_healthy

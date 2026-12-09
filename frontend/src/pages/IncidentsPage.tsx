@@ -4,6 +4,7 @@ import { type FormEvent, useEffect, useState } from 'react'
 import { useSearchParams } from 'react-router'
 import { EmptyState, PageHeader, RunNowButton, Select } from '@/components/common'
 import { IncidentCard, KIND_LABEL } from '@/components/incident'
+import { SavedViews } from '@/components/SavedViews'
 import { Button } from '@/components/ui/button'
 import { Alert, Card } from '@/components/ui/card'
 import { Input } from '@/components/ui/form'
@@ -62,7 +63,12 @@ export function IncidentsPage() {
       <PageHeader
         title="Cyberattacks"
         description="Recently breached and attacked organisations: verified breaches, ransomware leak-site claims and newsroom reports."
-        actions={<RunNowButton />}
+        actions={
+          <>
+            <SavedViews page="cyberattacks" />
+            <RunNowButton />
+          </>
+        }
       />
       <Alert variant="info">
         Ransomware entries are <strong>claims published by criminal groups</strong> on their leak sites. They are not confirmed by the named

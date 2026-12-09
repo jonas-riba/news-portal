@@ -4,6 +4,7 @@ from app.models.base import Base
 from app.models.collection import CollectionRun, CollectionRunStep
 from app.models.identity import ROLE_ADMIN, ROLE_VIEWER, LoginAttempt, User, UserSession
 from app.models.incidents import Incident
+from app.models.insights import MetricSnapshot, SavedView
 from app.models.news import Article, ArticleUserState, Source
 from app.models.system import AppSetting, WorkerHeartbeat
 from app.models.tenant import DeviceExposure, TenantItem
@@ -30,7 +31,9 @@ __all__ = [
     "DeviceExposure",
     "Incident",
     "LoginAttempt",
+    "MetricSnapshot",
     "Product",
+    "SavedView",
     "Source",
     "TenantItem",
     "User",

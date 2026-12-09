@@ -19,6 +19,7 @@ dependencies = [
   "beautifulsoup4>=4.12",
   "pyyaml>=6.0",
   "pyjwt[crypto]>=2.10",  # Entra ID sign-in: ID token signature validation (RS256 via JWKS)
+  "anthropic>=2.18",  # optional AI summaries of public news (AI_SUMMARIES, off by default)
 ]
 
 [project.optional-dependencies]

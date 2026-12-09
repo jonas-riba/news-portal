@@ -23,6 +23,8 @@ class NotificationConfig(BaseModel):
     vulnerabilities: bool = True
     tenant: bool = True
     incidents: Literal["dach", "all", "off"] = "dach"
+    weekly: bool = False
+    weekly_day: int = Field(default=0, ge=0, le=6)
 
 
 def _state(db, settings) -> dict[str, Any]:
@@ -32,6 +34,7 @@ def _state(db, settings) -> dict[str, Any]:
         "available": service.available(settings),
         "active": service.active_channels(cfg, settings),
         "last": service.load_state(db).get("last"),
+        "weekly_last": service.load_state(db).get("weekly_last"),
     }
 
 
@@ -59,6 +62,17 @@ def preview(_: CurrentUser, db: DbDep, settings: SettingsDep) -> dict[str, Any]:
 @router.post("/test")
 def test(_: CurrentUser, db: DbDep, settings: SettingsDep) -> dict[str, Any]:
     results = service.send_test(db, settings)
+    if not results:
+        raise HTTPException(
+            status.HTTP_409_CONFLICT, "No channel is enabled and configured — enable Teams or email first."
+        )
+    return {"results": results}
+
+
+@router.post("/weekly")
+def send_weekly_now(_: CurrentUser, db: DbDep, settings: SettingsDep) -> dict[str, Any]:
+    """Send the weekly summary now (does not change when the scheduled one goes out)."""
+    results = service.send_weekly(db, settings)
     if not results:
         raise HTTPException(
             status.HTTP_409_CONFLICT, "No channel is enabled and configured — enable Teams or email first."

@@ -5,7 +5,7 @@ news and security vulnerabilities for an IT administrator managing Microsoft 365
 endpoints and Teams Phone. Runs as a Docker Compose stack, deployed by Coolify from this private
 repository.
 
-> **Status: M1–M13 complete** — authentication, dashboard, Microsoft news (5 Microsoft sources plus heise,
+> **Status: M1–M14 complete** — authentication, dashboard, Microsoft news (5 Microsoft sources plus heise,
 > BleepingComputer and WIRED filtered to Microsoft topics; categorised and deduplicated), vulnerabilities from MSRC, NVD and CISA KEV with change history, an editable
 > product inventory with confirmed / potential / unconfirmed matching, a **Cyberattacks** overview
 > (verified breaches from Have I Been Pwned, ransomware leak-site claims from ransomware.live, incident
@@ -15,7 +15,9 @@ repository.
 > scores, **remediation due dates**, a **Patch Tuesday** view per Microsoft release, suggested deployed
 > versions per product, backup monitoring, optional data retention and an optional **Microsoft 365 tenant**
 > connection (Service health, Message center, versions from Intune, Defender exposure, Sign in with Microsoft —
-> [`docs/microsoft-tenant.md`](docs/microsoft-tenant.md)). See [`docs/implementation-plan.md`](docs/implementation-plan.md) for what is still open.
+> [`docs/microsoft-tenant.md`](docs/microsoft-tenant.md)), **Trends** charts, a printable **weekly report**
+> with a scheduled weekly summary, per-user **saved views** and optional **AI summaries** of important news
+> ([`docs/ai-summaries.md`](docs/ai-summaries.md)). See [`docs/implementation-plan.md`](docs/implementation-plan.md) for what is still open.
 
 ## Stack
 

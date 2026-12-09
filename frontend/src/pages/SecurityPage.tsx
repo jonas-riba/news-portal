@@ -4,6 +4,7 @@ import { type FormEvent, useEffect, useState } from 'react'
 import { Link, useSearchParams } from 'react-router'
 import { EmptyState, PageHeader, Select } from '@/components/common'
 import { ConfidenceBadge, DevicesBadge, DueBadge, EpssBadge, ExploitBadges, HIGH_EPSS, SeverityBadge, TRIAGE, TriageBadge } from '@/components/vuln'
+import { SavedViews } from '@/components/SavedViews'
 import { Button } from '@/components/ui/button'
 import { Alert, Badge, Card } from '@/components/ui/card'
 import { Input, Label } from '@/components/ui/form'
@@ -400,6 +401,7 @@ export function SecurityPage() {
       <PageHeader
         title="Security & Vulnerabilities"
         description="CVEs from MSRC, NVD and CISA KEV that match your monitored products."
+        actions={<SavedViews page="security" />}
       />
       <Card className="grid gap-3 p-4">
         <form onSubmit={onSearch} className="flex gap-2" role="search">

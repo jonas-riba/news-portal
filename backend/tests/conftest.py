@@ -63,6 +63,8 @@ def _schema() -> Iterator[None]:
 
 TABLES = [
     "users",
+    "saved_views",
+    "metric_snapshots",
     "user_sessions",
     "login_attempts",
     "app_settings",

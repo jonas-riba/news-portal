@@ -47,3 +47,15 @@ shows the pending digest without sending it.
 
 The result of the last digest (sent / skipped / error per channel) is shown in the card. If a channel
 fails, the window is not advanced, so the next run sends the missed items.
+
+## 4. Weekly management summary
+
+Besides the per-run digest, the portal can send a **weekly summary** on a chosen weekday over the same
+channels: new relevant vulnerabilities by severity, what was decided, what is due in the next 7 days, the
+top open risks, the latest Patch Tuesday, cyberattacks in DACH, tenant incidents, important news and the
+health of the collection runs and backups — each with a short plain-language headline.
+
+Switch on **Weekly management summary** in Settings → Notifications and choose the day. It is sent by the
+first collection run on or after that day (once per calendar week). **Send summary now** sends it
+immediately. The same content is always available as a printable page under **Weekly Report**
+(`/report`, *Print / save as PDF*), including previous weeks.

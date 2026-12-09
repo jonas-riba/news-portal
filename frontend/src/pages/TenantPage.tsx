@@ -3,6 +3,7 @@ import { Activity, Building2, CalendarClock, Megaphone, RefreshCw, Search, X } f
 import { type FormEvent, useEffect, useState } from 'react'
 import { Link, useSearchParams } from 'react-router'
 import { EmptyState, PageHeader, RunNowButton, Select, StatCard } from '@/components/common'
+import { SavedViews } from '@/components/SavedViews'
 import { Button } from '@/components/ui/button'
 import { Alert, Badge, Card } from '@/components/ui/card'
 import { Input } from '@/components/ui/form'
@@ -155,7 +156,14 @@ export function TenantPage() {
       <PageHeader
         title="Microsoft 365 tenant"
         description="Service health and Message center of your own tenant, read through Microsoft Graph with the daily collection run."
-        actions={status.data?.configured ? <RunNowButton /> : undefined}
+        actions={
+          status.data?.configured ? (
+            <>
+              <SavedViews page="tenant" />
+              <RunNowButton />
+            </>
+          ) : undefined
+        }
       />
       {status.isError && <Alert>Could not load the tenant status: {(status.error as Error).message}</Alert>}
       {status.data && !status.data.configured && (

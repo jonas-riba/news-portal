@@ -5,6 +5,7 @@ import { ChangePasswordDialog } from '@/components/ChangePasswordDialog'
 import { NotificationsCard } from '@/components/NotificationsCard'
 import { SlaCard } from '@/components/SlaCard'
 import { TenantCard } from '@/components/TenantCard'
+import { AiCard } from '@/components/AiCard'
 import { BackupCard, RetentionCard } from '@/components/MaintenanceCards'
 import { PageHeader } from '@/components/common'
 import { Button } from '@/components/ui/button'
@@ -84,6 +85,7 @@ export function SettingsPage() {
             <SlaCard />
             <RetentionCard />
             <TenantCard />
+            <AiCard />
           </>
         )}
 

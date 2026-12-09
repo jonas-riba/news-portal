@@ -62,6 +62,9 @@ class Article(Base):
     # Set when an existing item's content changed after it was first collected.
     content_changed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     summary: Mapped[str] = mapped_column(Text, default="")
+    # Optional abstractive summary by Claude (AI_SUMMARIES, public article text only); labelled in the UI.
+    ai_summary: Mapped[str | None] = mapped_column(Text)
+    ai_summarized_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     content_text: Mapped[str] = mapped_column(Text, default="")
     content_hash: Mapped[str] = mapped_column(String(64))
     source_tags: Mapped[list[str]] = mapped_column(ARRAY(String(200)), default=list, server_default="{}")

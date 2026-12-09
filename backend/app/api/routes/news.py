@@ -43,6 +43,7 @@ class ArticleOut(BaseModel):
     collected_at: datetime
     content_changed_at: datetime | None
     summary: str
+    ai_summary: str | None = None
     categories: list[str]
     categorisation_confidence: float
     relevance_score: int
@@ -103,6 +104,7 @@ def _out(a: Article, s: Source, st: ArticleUserState | None) -> ArticleOut:
         collected_at=a.collected_at,
         content_changed_at=a.content_changed_at,
         summary=a.summary,
+        ai_summary=a.ai_summary or None,
         categories=a.categories,
         categorisation_confidence=a.categorisation_confidence,
         relevance_score=a.relevance_score,

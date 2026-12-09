@@ -198,6 +198,23 @@ but offers no feed or public API (client-rendered app); it is not scraped.
   non-GET request outside auth, news read-state/bookmarks and saved views. The local admin remains as
   break-glass access.
 
+### D18 — Trends, weekly report, saved views and AI summaries (M14)
+- **Daily snapshots** (`metric_snapshots`, one row per local day, JSONB values) are taken at the end of
+  every run: open / critical / exploited / overdue / high-EPSS / in-progress / handled counts, plus tenant
+  incidents and exposed CVEs when the tenant is connected. Point-in-time values cannot be recomputed
+  later, so history starts with the first run after the update. Weekly flows (new relevant CVEs,
+  decisions, cyberattacks DACH vs elsewhere) are computed from existing tables; "decided" uses the date
+  of the CVE's current decision.
+- **Weekly report** (`app/services/weekly_report.py`) is one data structure used three ways: the
+  printable `/report` page (browser print → PDF), the scheduled weekly email/Teams summary (chosen
+  weekday, sent once per ISO week from the run that follows), and "Send summary now".
+- **Saved views** are per user (`saved_views`, unique per user/page/name) and store only the URL query
+  of a list page; readers may manage their own views.
+- **AI summaries** (`app/news/ai_summary.py`) are optional and off by default: only public article text
+  of important news is sent to the Claude API; results are labelled in the UI
+  ([ai-summaries.md](ai-summaries.md)). Each article is attempted once; failures are isolated to the
+  `ai-summaries` run step.
+
 ## 3. Module layout (backend)
 
 ```

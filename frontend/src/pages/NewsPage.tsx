@@ -1,8 +1,9 @@
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { Bookmark, BookmarkCheck, CheckCheck, ExternalLink, Eye, EyeOff, RefreshCw, Search, X } from 'lucide-react'
+import { Bookmark, BookmarkCheck, CheckCheck, ExternalLink, Eye, EyeOff, RefreshCw, Search, Sparkles, X } from 'lucide-react'
 import { type FormEvent, useEffect, useState } from 'react'
 import { useSearchParams } from 'react-router'
 import { CATEGORY_LABELS, CategoryBadges, EmptyState, ImportanceBadge, PageHeader, Select } from '@/components/common'
+import { SavedViews } from '@/components/SavedViews'
 import { Button } from '@/components/ui/button'
 import { Alert, Badge, Card } from '@/components/ui/card'
 import { Input } from '@/components/ui/form'
@@ -93,9 +94,12 @@ export function NewsPage() {
         title="Microsoft News"
         description="Collected from the source registry, categorised and deduplicated."
         actions={
-          <Button variant="outline" size="sm" onClick={() => markAll.mutate()} disabled={markAll.isPending || !data?.total}>
-            <CheckCheck /> Mark all shown as read
-          </Button>
+          <>
+            <SavedViews page="news" />
+            <Button variant="outline" size="sm" onClick={() => markAll.mutate()} disabled={markAll.isPending || !data?.total}>
+              <CheckCheck /> Mark all shown as read
+            </Button>
+          </>
         }
       />
 
@@ -232,7 +236,19 @@ export function NewsPage() {
                   </Button>
                 </div>
               </div>
-              {a.summary && <p className="text-sm text-muted-foreground">{a.summary}</p>}
+              {a.ai_summary ? (
+                <p className="text-sm text-muted-foreground">
+                  <span
+                    className="mr-1.5 inline-flex items-center gap-1 rounded border px-1 py-px align-[1px] text-[10px] font-medium uppercase tracking-wide"
+                    title="Written by Claude (Anthropic) from the article text — check the original for details"
+                  >
+                    <Sparkles className="size-3" /> AI summary
+                  </span>
+                  {a.ai_summary}
+                </p>
+              ) : (
+                a.summary && <p className="text-sm text-muted-foreground">{a.summary}</p>
+              )}
               <div className="flex flex-wrap items-center gap-1.5">
                 <ImportanceBadge value={a.importance} />
                 <CategoryBadges categories={a.categories} />

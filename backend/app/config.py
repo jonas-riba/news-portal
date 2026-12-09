@@ -83,12 +83,18 @@ class Settings(BaseSettings):
     # Optional: the redirect URI registered in Entra ID (default: https://<host>/api/auth/entra/callback).
     entra_redirect_uri: str | None = None
 
+    # Optional AI summaries of public news articles with Claude (switched on in Settings).
+    anthropic_api_key: SecretStr | None = None
+    ai_summary_model: str = Field(default="claude-opus-5-5", min_length=1, max_length=64)
+    ai_summaries_per_run: int = Field(default=20, ge=1, le=200)
+
     @field_validator(
         "nvd_api_key",
         "ms_tenant_id",
         "ms_client_id",
         "ms_client_secret",
         "entra_redirect_uri",
+        "anthropic_api_key",
         "admin_initial_password",
         "teams_webhook_url",
         "smtp_host",
