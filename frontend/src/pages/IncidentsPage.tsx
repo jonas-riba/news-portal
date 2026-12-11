@@ -4,6 +4,7 @@ import { type FormEvent, useEffect, useState } from 'react'
 import { useSearchParams } from 'react-router'
 import { EmptyState, PageHeader, RunNowButton, Select } from '@/components/common'
 import { IncidentCard, KIND_LABEL } from '@/components/incident'
+import { ExportButton } from '@/components/ExportButton'
 import { SavedViews } from '@/components/SavedViews'
 import { TimeRangeFilter } from '@/components/TimeRangeFilter'
 import { withRange } from '@/lib/timeRange'
@@ -68,6 +69,7 @@ export function IncidentsPage() {
         actions={
           <>
             <SavedViews page="cyberattacks" />
+            <ExportButton path="/api/incidents/export.csv" query={query} />
             <RunNowButton />
           </>
         }

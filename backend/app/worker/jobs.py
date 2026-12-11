@@ -16,6 +16,21 @@ from app.services.auth import prune_auth_tables
 log = logging.getLogger(__name__)
 
 
+class _QueuePollSkipFilter(logging.Filter):
+    """Drop APScheduler's "skipped: maximum number of running instances" for the queue poller.
+
+    While a run executes (minutes), the 5-second poller is skipped on every tick by design; logging a
+    WARNING each time buried the real messages. Skips of the other jobs are still logged.
+    """
+
+    def filter(self, record: logging.LogRecord) -> bool:
+        msg = record.getMessage()
+        return not ("maximum number of running instances" in msg and "run_queue" in msg)
+
+
+_SKIP_FILTER = _QueuePollSkipFilter()
+
+
 def housekeeping() -> None:
     with session_scope() as db:
         prune_auth_tables(db)
@@ -38,6 +53,9 @@ def run_queue() -> None:
 
 def register_jobs(scheduler: BaseScheduler, settings: Settings) -> None:
     tz = settings.scheduler_timezone
+    sched_log = logging.getLogger("apscheduler.scheduler")
+    if _SKIP_FILTER not in sched_log.filters:
+        sched_log.addFilter(_SKIP_FILTER)
     common = {"replace_existing": True, "max_instances": 1, "coalesce": True}
     scheduler.add_job(
         daily_collection,

@@ -71,11 +71,11 @@ def _out(v: SavedView) -> dict[str, Any]:
 
 
 def _clean_query(q: str) -> str:
-    # A view stores the page's own filter query, never a full URL; drop paging.
+    # A view stores the page's own filter query, never a full URL; drop paging and an open detail.
     q = q.strip().lstrip("?")
     if "://" in q or q.startswith("/"):
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "query must be a URL query string")
-    return "&".join(p for p in q.split("&") if p and not p.startswith("page="))
+    return "&".join(p for p in q.split("&") if p and not p.startswith(("page=", "cve=", "item=")))
 
 
 @router.get("/api/saved-views")

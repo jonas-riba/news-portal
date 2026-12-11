@@ -641,3 +641,28 @@ export interface AiState {
   news_summaries: boolean
   summarised: number
 }
+
+// --- daily use: attention list, global search -------------------------------------------------
+
+export interface AttentionItem {
+  key: string
+  level: 'critical' | 'warning' | 'info'
+  title: string
+  detail: string
+  count: number | null
+  href: string
+}
+
+export interface Attention {
+  items: AttentionItem[]
+  badges: { security: number; tenant: number; news: number }
+}
+
+export interface SearchResults {
+  q: string
+  cves: { cve_id: string; title: string; severity: Severity; exploited: boolean; relevant: boolean; published_at: string | null }[]
+  news: { id: number; title: string; url: string; source_name: string; importance: Importance; published_at: string | null }[]
+  incidents: { id: number; title: string; organisation: string | null; country: string | null; kind: string; url: string; disclosed_at: string }[]
+  tenant: { id: number; kind: 'issue' | 'message'; external_id: string; title: string; is_resolved: boolean }[]
+  products: { id: number; name: string; enabled: boolean }[]
+}

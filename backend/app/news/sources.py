@@ -51,6 +51,9 @@ def validate_source(
             raise ValueError(f"{name} must be a list of strings.")
     if not isinstance(fetch_config.get("only_matching", False), bool):
         raise ValueError("only_matching must be true or false.")
+    country = fetch_config.get("default_country")
+    if country is not None and country not in ("CH", "DE", "AT"):
+        raise ValueError("default_country must be CH, DE or AT.")
 
 
 def default_seed_file() -> Path:

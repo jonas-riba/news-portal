@@ -22,6 +22,7 @@ from app.api.routes import (
     patch_tuesday,
     products,
     retention,
+    search,
     sla,
     sources,
     system,
@@ -106,5 +107,6 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(retention.router)
     app.include_router(tenant.router)
     app.include_router(insights.router)
+    app.include_router(search.router)
     _mount_spa(app, settings.static_dir)
     return app

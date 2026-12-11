@@ -1,6 +1,7 @@
 import { useQuery } from '@tanstack/react-query'
 import { Activity, AlarmClock, AlertTriangle, Bell, Building2, CalendarClock, CheckCircle2, Cpu, Gauge, Newspaper, ShieldAlert, Siren, Skull } from 'lucide-react'
 import { Link } from 'react-router'
+import { AttentionCard } from '@/components/Attention'
 import { CategoryBadges, ImportanceBadge, PageHeader, RunNowButton, RunStatusBadge, StatCard } from '@/components/common'
 import { IncidentCard } from '@/components/incident'
 import { BackupBadge } from '@/components/MaintenanceCards'
@@ -20,6 +21,7 @@ export function DashboardPage() {
     <>
       <PageHeader title="Dashboard" description="Microsoft news and security intelligence at a glance." actions={<RunNowButton />} />
       {q.isError && <Alert>Could not load the dashboard: {(q.error as Error).message}</Alert>}
+      <AttentionCard />
 
       <section className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4" aria-label="News">
         <StatCard label="New articles today" value={d?.news.new_today ?? '…'} icon={<Newspaper className="size-4" />} />

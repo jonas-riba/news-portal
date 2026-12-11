@@ -14,7 +14,8 @@ import { ApiError, api, type SavedView, type SavedViewPage } from '@/lib/api'
 
 /** The filter part of the URL, in a stable order, without paging. */
 export function viewQuery(params: URLSearchParams): string {
-  const entries = [...params.entries()].filter(([k]) => k !== 'page')
+  // paging and an open detail (cve / item) are not part of a view
+  const entries = [...params.entries()].filter(([k]) => !['page', 'cve', 'item'].includes(k))
   entries.sort(([a], [b]) => a.localeCompare(b))
   return new URLSearchParams(entries).toString()
 }

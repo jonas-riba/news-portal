@@ -14,7 +14,7 @@ from datetime import datetime, time, timedelta
 from typing import Any
 from zoneinfo import ZoneInfo
 
-from sqlalchemy import select, update
+from sqlalchemy import select, text, update
 from sqlalchemy.orm import Session
 
 from app.collectors.base import CollectionResult
@@ -166,6 +166,20 @@ def collect_source(db: Session, fetcher: Fetcher, source: Source) -> dict[str, i
     source.last_error = None
     source.last_item_count = len(result.items)
     return {**counts.__dict__, "not_modified": 0}
+
+
+def _refresh_statistics(db: Session) -> None:
+    """Refresh planner statistics after matching.
+
+    A catch-up run can add thousands of matches at once. Until autovacuum catches up, PostgreSQL plans
+    the snapshot and dashboard counts on stale row estimates; such a plan ran for minutes in testing.
+    """
+    try:
+        db.execute(text("ANALYZE vulnerabilities, vulnerability_matches, vulnerability_triage"))
+        db.commit()
+    except Exception:  # noqa: BLE001 - an optimisation only; never fail the run for it
+        db.rollback()
+        log.warning("ANALYZE after matching failed", exc_info=True)
 
 
 def _vuln_step(
@@ -365,6 +379,7 @@ def execute_run(run_id: int, fetcher_factory: Callable[..., Fetcher] = Fetcher) 
                 vuln_failures,
                 vuln_stats,
             )
+            _refresh_statistics(db)
 
             if ai_summary.enabled(db, settings):
                 _vuln_step(

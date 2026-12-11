@@ -227,6 +227,29 @@ but offers no feed or public API (client-rendered app); it is not scraped.
 - **Reports** (`GET /api/reports/summary?from=&to=`, default the last seven days, at most one year) reuse the
   weekly-report builder; `/api/reports/weekly?end=` stays for links in already-sent weekly messages.
 
+### D20 — Daily use: attention list, search, export
+- **Attention** (`app/services/attention.py`, `GET /api/dashboard/attention`):
+  - Computed live from the same predicates as the lists it links to. Nothing is stored.
+  - Each item carries a level (critical / warning / info) and a deep link into a filtered list.
+  - The navigation badges come from the same response, so the counts always agree.
+  - The "unread important news" entry is per user.
+- **Search** (`GET /api/search?q=`):
+  - Plain `ILIKE` over titles and identifiers (LIKE wildcards escaped), at most six results per group.
+  - An exact CVE id or a KB number is matched first.
+  - No full-text index: the data set (tens of thousands of rows) does not need one.
+- **Deep links**: the open CVE (`cve=`) and tenant item (`item=`) live in the URL. Saved views and
+  `anyFilter` ignore them.
+- **CSV export** (`app/api/csvexport.py`):
+  - The export reuses the list endpoints' filter classes (`VulnFilters`, `IncidentFilters`), so it always
+    matches the list.
+  - Format: semicolon-separated, UTF-8 with BOM (for Excel), at most 5,000 rows.
+  - Formula-like cells are neutralised.
+- **Regional incidents**: incident classification also knows German keywords and organisation patterns.
+  A source can set `default_country` (CH / DE / AT) for national newsrooms whose articles rarely name the
+  country.
+- **Planner statistics** are refreshed (`ANALYZE`) right after matching. A catch-up run can add
+  thousands of matches at once; stale estimates made the snapshot counts take minutes.
+
 ## 3. Module layout (backend)
 
 ```

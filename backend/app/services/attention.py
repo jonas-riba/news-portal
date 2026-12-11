@@ -1,0 +1,266 @@
+"""The "needs attention" list: one short, prioritised to-do list for the day, plus counts for the navigation.
+
+Each item says what is wrong in plain words and links to the page (with filters) where it is handled.
+Only things that need a person are listed; an empty list means "all clear".
+"""
+
+from __future__ import annotations
+
+from datetime import datetime, timedelta
+from typing import Any
+from zoneinfo import ZoneInfo
+
+from sqlalchemy import and_, exists, func, or_, select
+from sqlalchemy.orm import Session
+
+from app.config import Settings
+from app.models import (
+    Article,
+    ArticleUserState,
+    CollectionRun,
+    Incident,
+    Source,
+    TenantItem,
+    Vulnerability,
+    VulnerabilityMatch,
+    VulnerabilityTriage,
+)
+from app.models.base import utcnow
+from app.services.maintenance import backup_status
+from app.vulns.sla import due_date_expr, load_policy
+from app.vulns.triage import HANDLED
+
+DACH = ("CH", "DE", "AT")
+LEVEL_ORDER = {"critical": 0, "warning": 1, "info": 2}
+STALE_RUN_HOURS = 30  # a daily run plus some slack
+
+
+def _item(key: str, level: str, title: str, detail: str, count: int | None, href: str) -> dict[str, Any]:
+    return {"key": key, "level": level, "title": title, "detail": detail, "count": count, "href": href}
+
+
+def _n(count: int, one: str, many: str) -> str:
+    return f"{count} {one if count == 1 else many}"
+
+
+def attention(db: Session, settings: Settings, user_id: int, now: datetime | None = None) -> dict[str, Any]:
+    now = now or utcnow()
+    tz = settings.scheduler_timezone
+    today = now.astimezone(ZoneInfo(tz)).date()
+    items: list[dict[str, Any]] = []
+
+    def vcount(*conds) -> int:
+        return db.scalar(select(func.count()).select_from(Vulnerability).where(*conds)) or 0
+
+    relevant = exists().where(
+        VulnerabilityMatch.vulnerability_id == Vulnerability.id,
+        VulnerabilityMatch.confidence.in_(("confirmed", "potential")),
+    )
+    untriaged = ~exists().where(VulnerabilityTriage.vulnerability_id == Vulnerability.id)
+    actionable = ~exists().where(
+        VulnerabilityTriage.vulnerability_id == Vulnerability.id, VulnerabilityTriage.status.in_(HANDLED)
+    )
+
+    # --- vulnerabilities ----------------------------------------------------------------------
+    exploited_new = vcount(relevant, untriaged, Vulnerability.exploited.is_(True))
+    if exploited_new:
+        items.append(
+            _item(
+                "exploited",
+                "critical",
+                f"{_n(exploited_new, 'exploited vulnerability', 'exploited vulnerabilities')} not yet assessed",
+                "Actively attacked and matched to your products — decide: patch, not affected or accept.",
+                exploited_new,
+                "/security?exploited=true&triage=open&sort=risk",
+            )
+        )
+    policy = load_policy(db)
+    overdue = due_soon = 0
+    if policy["enabled"]:
+        due = due_date_expr(policy, tz)
+        overdue = vcount(relevant, actionable, due < today)
+        due_soon = vcount(relevant, actionable, due >= today, due <= today + timedelta(days=7))
+        if overdue:
+            items.append(
+                _item(
+                    "overdue",
+                    "critical",
+                    f"{_n(overdue, 'vulnerability', 'vulnerabilities')} past the due date",
+                    "Remediation deadline missed — patch or record a decision.",
+                    overdue,
+                    "/security?due=overdue&sort=due",
+                )
+            )
+        if due_soon:
+            items.append(
+                _item(
+                    "due-soon",
+                    "warning",
+                    f"{_n(due_soon, 'vulnerability', 'vulnerabilities')} due within 7 days",
+                    "Plan these into this week's patching.",
+                    due_soon,
+                    "/security?due=week&sort=due",
+                )
+            )
+
+    # --- Microsoft 365 tenant -------------------------------------------------------------------
+    tenant_incidents = 0
+    if settings.microsoft_configured:
+        tenant_incidents = (
+            db.scalar(
+                select(func.count())
+                .select_from(TenantItem)
+                .where(TenantItem.kind == "issue", ~TenantItem.is_resolved, TenantItem.category == "incident")
+            )
+            or 0
+        )
+        if tenant_incidents:
+            items.append(
+                _item(
+                    "tenant-incidents",
+                    "critical",
+                    _n(tenant_incidents, "M365 service incident", "M365 service incidents") + " active",
+                    "Users may be affected — check scope and workarounds before tickets arrive.",
+                    tenant_incidents,
+                    "/tenant?active=true",
+                )
+            )
+        action_soon = (
+            db.scalar(
+                select(func.count())
+                .select_from(TenantItem)
+                .where(
+                    TenantItem.kind == "message",
+                    TenantItem.action_required_by >= now,
+                    TenantItem.action_required_by <= now + timedelta(days=14),
+                )
+            )
+            or 0
+        )
+        if action_soon:
+            items.append(
+                _item(
+                    "tenant-action",
+                    "warning",
+                    _n(action_soon, "Message center post", "Message center posts") + " with an action due in 14 days",
+                    "Microsoft changes with a deadline for your tenant.",
+                    action_soon,
+                    "/tenant?kind=message&action=true&sort=action",
+                )
+            )
+
+    # --- operations ----------------------------------------------------------------------------
+    last_ok = db.scalar(
+        select(func.max(CollectionRun.finished_at)).where(CollectionRun.status.in_(("succeeded", "partial")))
+    )
+    last_run = db.scalar(select(CollectionRun).order_by(CollectionRun.id.desc()).limit(1))
+    if last_run is not None and last_run.status in ("failed", "interrupted"):
+        items.append(
+            _item(
+                "run-failed",
+                "warning",
+                "The last collection run failed",
+                last_run.error_summary or "See Collection History for the failed steps.",
+                None,
+                "/collection",
+            )
+        )
+    elif last_run is not None and (last_ok is None or last_ok < now - timedelta(hours=STALE_RUN_HOURS)):
+        items.append(
+            _item(
+                "run-stale",
+                "warning",
+                "No successful collection in the last 30 hours",
+                "Data may be out of date — check that the worker is online.",
+                None,
+                "/collection",
+            )
+        )
+    failing = (
+        db.scalar(
+            select(func.count()).select_from(Source).where(Source.enabled.is_(True), Source.last_error.is_not(None))
+        )
+        or 0
+    )
+    if failing:
+        items.append(
+            _item(
+                "sources",
+                "info",
+                f"{_n(failing, 'source', 'sources')} could not be collected",
+                "Often temporary; if it persists, check or disable the source.",
+                failing,
+                "/sources",
+            )
+        )
+    backup = backup_status(db, settings, now)
+    if backup.get("recorded") and backup.get("stale"):
+        items.append(
+            _item(
+                "backup",
+                "warning",
+                "The last database backup is too old",
+                f"Older than {settings.backup_max_age_hours} hours — check the backup cron job.",
+                None,
+                "/settings",
+            )
+        )
+
+    # --- reading -------------------------------------------------------------------------------
+    unread_cond = or_(ArticleUserState.is_read.is_(None), ArticleUserState.is_read.is_(False))
+    important_unread = (
+        db.scalar(
+            select(func.count())
+            .select_from(Article)
+            .outerjoin(
+                ArticleUserState, and_(ArticleUserState.article_id == Article.id, ArticleUserState.user_id == user_id)
+            )
+            .where(
+                unread_cond,
+                Article.importance.in_(("critical", "high")),
+                func.coalesce(Article.published_at, Article.collected_at) >= now - timedelta(days=30),
+            )
+        )
+        or 0
+    )
+    if important_unread:
+        items.append(
+            _item(
+                "news",
+                "info",
+                f"{_n(important_unread, 'important article', 'important articles')} unread",
+                "Critical and high-importance Microsoft news from the last 30 days.",
+                important_unread,
+                "/news?importance=critical&importance=high&status=unread&range=30d",
+            )
+        )
+    dach = (
+        db.scalar(
+            select(func.count())
+            .select_from(Incident)
+            .where(Incident.country.in_(DACH), Incident.disclosed_at >= now - timedelta(days=7))
+        )
+        or 0
+    )
+    if dach:
+        items.append(
+            _item(
+                "dach",
+                "info",
+                f"{_n(dach, 'cyberattack', 'cyberattacks')} in Switzerland, Germany or Austria this week",
+                "Check whether partners or suppliers are affected.",
+                dach,
+                "/cyberattacks?dach=true&range=7d",
+            )
+        )
+
+    items.sort(key=lambda i: LEVEL_ORDER[i["level"]])
+    return {
+        "items": items,
+        # small numbers next to the navigation entries — only things that need action
+        "badges": {
+            "security": exploited_new + overdue,
+            "tenant": tenant_incidents,
+            "news": important_unread,
+        },
+    }

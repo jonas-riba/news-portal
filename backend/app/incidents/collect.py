@@ -168,11 +168,24 @@ _INCIDENT = re.compile(
     r"exposed (?:records|data|database))\b",
     re.I,
 )
-_EXCLUDE = re.compile(
-    r"\b(funding|raises \$|acquires|acquisition|M&A|webinar|podcast|round-?up|deals announced|sponsored)\b", re.I
+# German-language newsrooms (heise, inside-it.ch, Netzwoche, Born): the same idea in German.
+_INCIDENT_DE = re.compile(
+    r"(cyber-?angriff|hacker-?angriff|it-angriff|cyber-?attacke|ransomware-angriff|erpresser|datenleck|"
+    r"datenabfluss|datendiebstahl|datenklau|daten (?:gestohlen|erbeutet|abgeflossen|veröffentlicht)|"
+    r"\bgestohlen\b|\berbeutet\b|\bgehackt\b|cybervorfall|sicherheitsvorfall|lösegeld|abgeflossen|"
+    r"(?:illegale[nrm]?|unbefugte[nrm]?) zugriff|\bleck\b|lahmgelegt)",
+    re.I,
 )
-_RANSOMWARE = re.compile(r"\bransomware\b", re.I)
-_BREACH = re.compile(r"\b(breach|leak|stolen|exposed|theft)", re.I)
+_EXCLUDE = re.compile(
+    r"\b(funding|raises \$|acquires|acquisition|M&A|webinar|podcast|round-?up|deals announced|sponsored|"
+    r"anzeige|ratgeber|so schützen|wie sie sich|einladung|"
+    # Law enforcement against attackers is not an attack on an organisation.
+    r"arrest(?:ed|s)?|dismantle[sd]?|takedown|taken down|extradit\w*|sentenced|pleads? guilty|"
+    r"festgenommen|festnahmen?|verhaftet|zerschlag\w*|verurteilt)\b",
+    re.I,
+)
+_RANSOMWARE = re.compile(r"\b(ransomware|erpresser\w*|lösegeld)", re.I)
+_BREACH = re.compile(r"\b(breach|leak|stolen|exposed|theft)|daten|leck\b|gestohlen|abgeflossen|abfluss|klau", re.I)
 # "<Organisation> confirms/discloses/… " — at most 5 words, a known verb, not a generic attacker subject.
 _ORG = re.compile(
     r"^(?P<org>[A-Z0-9][\w&.'’-]*(?:\s+[\w&.'’-]+){0,4}?)\s+"
@@ -182,26 +195,73 @@ _ORG = re.compile(
 _NOT_ORG = re.compile(
     r"^(hackers?|attackers?|threat|cybercriminals?|ransomware|autonomous|ai[- ]|researchers?|police|report)\b", re.I
 )
+# German titles: "Cyberangriff auf Ionos", "Sicherheitsvorfall bei solutio", "Cyberangriff trifft Abacus",
+# "Nestlé bestätigt Datenabfluss", "Computerschule Bern erleidet Ransomware-Angriff".
+_ORG_DE_AFTER = re.compile(
+    r"(?:angriff|attacke|vorfall|leck|datenabfluss|datenklau)\s+(?:auf|bei|beim|trifft)\s+(?:den |die |das )?"
+    r"(?P<org>[A-ZÄÖÜ0-9][\w&.'’-]*(?:\s+(?!im\b|in\b|nach\b|mit\b|und\b|am\b|vom\b)[\w&.'’-]+){0,3})",
+    re.I,
+)
+_ORG_DE_BEFORE = re.compile(
+    r"^(?P<org>[A-ZÄÖÜ0-9][\w&.'’-]*(?:\s+[\w&.'’-]+){0,3}?)\s+"
+    r"(?:bestätigt|meldet|erleidet|kämpft|informiert|wird Opfer|ist Opfer|von Cyberangriff)\b"
+)
 _DACH = [
-    (re.compile(r"\b(Switzerland|Swiss|Schweiz)\b", re.I), "CH"),
-    (re.compile(r"\b(Germany|German|Deutschland)\b", re.I), "DE"),
-    (re.compile(r"\b(Austria|Austrian|Österreich)\b", re.I), "AT"),
+    (
+        re.compile(
+            r"\b(Switzerland|Swiss|Schweiz\w*|schweizerisch\w*|Zürich|Zürcher|Bern|Berner|Basel|Basler|Luzern\w*|"
+            r"Genf|Genfer|Lausanne|Winterthur|St\.\s?Gallen|Zuger|Aargau\w*|Thurgau\w*|Kanton\w*|Eidgenoss\w*)\b",
+            re.I,
+        ),
+        "CH",
+    ),
+    (
+        re.compile(
+            r"\b(Germany|German|Deutschland|deutsche[nrsm]?|Bundesland|Landkreis|Bayern|bayerisch\w*|Berlin\w*|"
+            r"München|Hamburg\w*|Köln|Frankfurt|Stuttgart|Düsseldorf|Sachsen|Hessen|NRW|Niedersachsen)\b",
+            re.I,
+        ),
+        "DE",
+    ),
+    (
+        re.compile(r"\b(Austria|Austrian|Österreich\w*|Wien|Wiener|Graz|Linz|Salzburg\w*|Tirol\w*|Kärnten)\b", re.I),
+        "AT",
+    ),
 ]
+_PREFIX = re.compile(r"^(?:update|neu|exklusiv|breaking)\s*:\s*", re.I)
 
 
-def classify_news(title: str, text: str) -> tuple[str, str | None, str | None] | None:
-    """Return (kind, organisation, country) for incident articles, None for everything else."""
-    if not _INCIDENT.search(title) or _EXCLUDE.search(title):
+def _org(title: str) -> str | None:
+    t = _PREFIX.sub("", title.strip())
+    m = _ORG.match(t)
+    if m and not _NOT_ORG.match(m.group("org")):
+        return m.group("org").strip()
+    for rx in (_ORG_DE_AFTER, _ORG_DE_BEFORE):
+        m = rx.search(t) if rx is _ORG_DE_AFTER else rx.match(t)
+        if m and not _NOT_ORG.match(m.group("org")):
+            org = re.split(r"\s*[:(–—-]\s", m.group("org"))[0].strip(" .,:;")
+            if org and not org.lower().startswith(("ransomware", "hacker", "cyber")):
+                return org
+    return None
+
+
+def classify_news(
+    title: str, text: str, default_country: str | None = None
+) -> tuple[str, str | None, str | None] | None:
+    """Return (kind, organisation, country) for incident articles, None for everything else.
+
+    `default_country` is the region of a national newsroom (e.g. CH for inside-it.ch); it applies when the
+    article names none of the DACH countries itself.
+    """
+    if not (_INCIDENT.search(title) or _INCIDENT_DE.search(title)) or _EXCLUDE.search(title):
         return None
     kind = (
         "ransomware"
         if _RANSOMWARE.search(title) or _RANSOMWARE.search(text[:600])
         else ("breach" if _BREACH.search(title) else "attack")
     )
-    m = _ORG.match(title.strip())
-    org = m.group("org").strip() if m and not _NOT_ORG.match(m.group("org")) else None
     country = next((code for rx, code in _DACH if rx.search(title) or rx.search(text[:800])), None)
-    return kind, org, country
+    return kind, _org(title), country or default_country
 
 
 def items_from_rss(
@@ -213,7 +273,7 @@ def items_from_rss(
     skipped = 0
     for item in res.items:
         text = html_to_text(item.content_html)
-        cls = classify_news(item.title, text)
+        cls = classify_news(item.title, text, (source.fetch_config or {}).get("default_country"))
         if cls is None or not is_web_url(item.url) or (item.published_at and item.published_at < cutoff):
             skipped += 1
             continue

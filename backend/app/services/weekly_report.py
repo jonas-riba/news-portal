@@ -164,13 +164,16 @@ def build_report(
         else [],
     }
 
-    # --- latest Microsoft release ----------------------------------------------------------------------
+    # --- latest Microsoft release published up to the end of the period ------------------------------
     patch = None
+    first_published = func.min(Vulnerability.source_data["msrc"]["published"].astext)
     latest = db.execute(
-        select(Vulnerability.msrc_release, func.min(Vulnerability.source_data["msrc"]["published"].astext))
+        select(Vulnerability.msrc_release, first_published)
         .where(Vulnerability.msrc_release.is_not(None))
         .group_by(Vulnerability.msrc_release)
-        .order_by(func.min(Vulnerability.source_data["msrc"]["published"].astext).desc())
+        # ISO timestamps compare correctly as text; a past report shows the release current back then
+        .having(first_published < (end + timedelta(days=1)).isoformat())
+        .order_by(first_published.desc())
         .limit(1)
     ).first()
     if latest:

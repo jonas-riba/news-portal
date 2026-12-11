@@ -19,9 +19,9 @@ A self-hosted web application for an IT team that runs Microsoft 365 and Windows
 
 | Area | Sources | Page |
 |---|---|---|
-| Microsoft news | Intune, Teams and Security blogs, Microsoft 365 Roadmap, Intune "What's new"; heise, BleepingComputer and WIRED (filtered to Microsoft topics) | **Microsoft News** |
+| Microsoft news | Intune, Teams, Security, Windows IT Pro, Exchange and Entra blogs, Microsoft 365 Roadmap, Intune "What's new"; Office 365 for IT Pros, Born's Tech and Windows World, Zero Day Initiative, heise, BleepingComputer and WIRED (filtered to Microsoft topics) | **Microsoft News** |
 | Vulnerabilities | MSRC security updates, NVD, CISA KEV (known exploited), FIRST EPSS (exploit probability) | **Security & Vulnerabilities**, **Patch Tuesday** |
-| Cyberattacks | Have I Been Pwned (verified breaches), ransomware.live (leak-site claims), security newsrooms | **Cyberattacks** |
+| Cyberattacks | Have I Been Pwned (verified breaches), ransomware.live (leak-site claims), international security newsrooms and German-language ones (heise Security, inside-it.ch, Netzwoche, Born's security category) for the DACH region | **Cyberattacks** |
 | Your tenant (optional) | Microsoft Graph Service health and Message center, Intune, Defender for Endpoint | **Microsoft 365 Tenant** |
 
 Vulnerabilities are matched against an editable **product inventory** (*Monitored Products*). Each match
@@ -234,6 +234,34 @@ Work through these once after installation, as administrator, in **Settings** an
 | **Sources** | Collection sources and their health (admins edit) |
 | **Collection History** | Every run with its steps, counts and errors; *Run now* starts a manual run |
 | **Settings** | Account, schedule, notifications, due dates, retention, tenant, AI, backups, database, worker |
+
+The navigation is grouped into *Overview*, *Intelligence* and *Administration*.
+
+### Daily routine
+
+- **Needs attention** (top of the Dashboard) lists only what needs action now, most urgent first. Each
+  entry links to the matching filtered list:
+  - exploited CVEs not yet triaged;
+  - overdue CVEs and CVEs due within seven days (when due dates are on);
+  - open tenant incidents and Message center posts with an action due within 14 days (when the tenant is
+    connected);
+  - a failed or overdue collection run, failing sources, a stale backup;
+  - important news you have not read (last 30 days);
+  - cyberattacks in CH/DE/AT in the last seven days.
+
+  "All clear" means there is nothing to do. The list refreshes every five minutes.
+- **Badges** in the navigation show the same counts:
+  - Security: exploited untriaged + overdue;
+  - Tenant: open incidents;
+  - News: your unread important news.
+- **Search** (`Ctrl K` / `⌘ K`, `/`, or the search button) finds CVEs (number, KB number or title), news,
+  cyberattacks, tenant items, products and pages in one box. Use the arrow keys and press Enter to open.
+  A CVE or tenant item opens directly in its detail panel.
+- **Links to one item**: `/security?cve=CVE-…` and `/tenant?item=…` open that item's detail panel. You can
+  paste these links into tickets or chats.
+- **CSV export** on Security and Cyberattacks exports the current filter (up to 5,000 rows). The file is
+  UTF-8 and semicolon-separated, so Excel opens it directly. Cells that start with `=`, `+`, `-` or `@` are
+  prefixed with `'` so Excel cannot run them as formulas.
 
 ### Filtering by time frame
 

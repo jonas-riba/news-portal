@@ -5,11 +5,12 @@ news and security vulnerabilities for an IT administrator managing Microsoft 365
 endpoints and Teams Phone. Runs as a Docker Compose stack, deployed by Coolify from this private
 repository.
 
-> **Status: M1–M14 complete** — authentication, dashboard, Microsoft news (5 Microsoft sources plus heise,
-> BleepingComputer and WIRED filtered to Microsoft topics; categorised and deduplicated), vulnerabilities from MSRC, NVD and CISA KEV with change history, an editable
+> **Status: M1–M14 complete** — authentication, dashboard with a **Needs attention** list, global search
+> (Ctrl K), CSV export, Microsoft news (8 Microsoft sources plus 6 community and security sites filtered to
+> Microsoft topics; categorised and deduplicated), vulnerabilities from MSRC, NVD and CISA KEV with change history, an editable
 > product inventory with confirmed / potential / unconfirmed matching, a **Cyberattacks** overview
 > (verified breaches from Have I Been Pwned, ransomware leak-site claims from ransomware.live, incident
-> reports from security newsrooms), the daily 06:00 run with catch-up, manual runs and collection
+> reports from international and German-language security newsrooms), the daily 06:00 run with catch-up, manual runs and collection
 > history, **triage** of matched CVEs (patched / not affected / risk accepted, reopened automatically when
 > they escalate), a **digest to Microsoft Teams or email** after each run, **EPSS** exploit-prediction
 > scores, **remediation due dates**, a **Patch Tuesday** view per Microsoft release, suggested deployed

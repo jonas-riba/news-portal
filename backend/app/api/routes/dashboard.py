@@ -21,6 +21,7 @@ from app.models import (
     VulnerabilityTriage,
 )
 from app.models.base import utcnow
+from app.services.attention import attention
 from app.services.status import worker_status
 from app.vulns.epss import HIGH_EPSS
 from app.vulns.sla import due_date_expr, load_policy
@@ -201,3 +202,9 @@ def dashboard(user: CurrentUser, db: DbDep, settings: SettingsDep) -> dict[str, 
             "worker": worker_status(db, settings),
         },
     }
+
+
+@router.get("/attention")
+def get_attention(user: CurrentUser, db: DbDep, settings: SettingsDep) -> dict[str, object]:
+    """Today's prioritised to-do list and the navigation badges."""
+    return attention(db, settings, user.id)

@@ -24,5 +24,6 @@ describe('viewQuery', () => {
     expect(viewQuery(new URLSearchParams('sev=high&page=3&q=teams'))).toBe('q=teams&sev=high')
     expect(viewQuery(new URLSearchParams('q=teams&sev=high'))).toBe('q=teams&sev=high')
     expect(viewQuery(new URLSearchParams('page=2'))).toBe('')
+    expect(viewQuery(new URLSearchParams('exploited=true&cve=CVE-2026-1&item=4'))).toBe('exploited=true')
   })
 })

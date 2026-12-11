@@ -6,14 +6,16 @@ from datetime import date, datetime, time, timedelta
 from typing import Any, Literal
 from zoneinfo import ZoneInfo
 
-from fastapi import APIRouter, HTTPException, Query, status
+from fastapi import APIRouter, Depends, HTTPException, Query, Response, status
 from pydantic import BaseModel, Field
 from sqlalchemy import Select, case, exists, func, or_, select
 from sqlalchemy.orm import selectinload
 
+from app.api.csvexport import EXPORT_LIMIT, csv_response
 from app.api.deps import CurrentUser, DbDep, SettingsDep
 from app.models import (
     DeviceExposure,
+    Product,
     User,
     Vulnerability,
     VulnerabilityHistory,
@@ -234,63 +236,131 @@ def filtered(
     return stmt
 
 
+class VulnFilters:
+    """The filter query parameters shared by the list and the CSV export."""
+
+    def __init__(
+        self,
+        db: DbDep,
+        settings: SettingsDep,
+        q: str | None = None,
+        confidence: list[Confidence] = Query(default=["confirmed", "potential"]),
+        severity: list[Severity] = Query(default=[]),
+        exploited: bool = False,
+        kev: bool = False,
+        product_id: list[int] = Query(default=[]),
+        published_from: date | None = None,
+        published_to: date | None = None,
+        triage: list[TriageStatus] = Query(default=[]),
+        release: str | None = Query(default=None, max_length=16),
+        min_epss: float | None = Query(default=None, ge=0, le=1),
+        due: Literal["overdue", "week"] | None = None,
+        exposed: bool = False,
+        sort: Literal["risk", "newest", "cvss", "epss", "due"] = "risk",
+    ) -> None:
+        self.due_col = due_date_expr(load_policy(db), settings.scheduler_timezone)
+        self.sort = sort
+        self.stmt = filtered(
+            q=q,
+            confidence=list(confidence),
+            severity=list(severity),
+            exploited=exploited,
+            kev=kev,
+            product_id=product_id,
+            published_from=published_from,
+            published_to=published_to,
+            tz=settings.scheduler_timezone,
+            triage=list(triage),
+            release=release,
+            min_epss=min_epss,
+            due=due,
+            due_expr=self.due_col,
+            exposed=exposed,
+        )
+
+    def order(self) -> tuple:
+        newest = func.coalesce(Vulnerability.published_at, Vulnerability.first_seen_at).desc()
+        return {
+            # Exploited first, then likely to be exploited soon (EPSS ≥ 10 %), then severity.
+            "risk": (
+                Vulnerability.exploited.desc(),
+                (func.coalesce(Vulnerability.epss_score, 0) >= HIGH_EPSS).desc(),
+                SEVERITY_RANK.desc(),
+                Vulnerability.epss_score.desc().nulls_last(),
+                Vulnerability.cvss_score.desc().nulls_last(),
+                newest,
+            ),
+            "newest": (newest, Vulnerability.id.desc()),
+            "cvss": (Vulnerability.cvss_score.desc().nulls_last(), newest),
+            "epss": (Vulnerability.epss_score.desc().nulls_last(), newest),
+            "due": (self.due_col.asc().nulls_last(), SEVERITY_RANK.desc(), newest),
+        }[self.sort]
+
+
+@router.get("/export.csv")
+def export_vulnerabilities(db: DbDep, _: CurrentUser, f: VulnFilters = Depends()) -> Response:
+    """The filtered list as CSV, in the list's order, at most EXPORT_LIMIT rows."""
+    rows = db.execute(f.stmt.add_columns(f.due_col.label("due")).order_by(*f.order()).limit(EXPORT_LIMIT)).all()
+    ids = [v.id for v, _ in rows]
+    names: dict[int, list[str]] = {}
+    if ids:
+        for vid, name in db.execute(
+            select(VulnerabilityMatch.vulnerability_id, Product.name)
+            .join(Product, Product.id == VulnerabilityMatch.product_id)
+            .where(VulnerabilityMatch.vulnerability_id.in_(ids), VulnerabilityMatch.confidence != "unconfirmed")
+            .order_by(Product.name)
+        ).all():
+            names.setdefault(vid, []).append(name)
+    tri, _users = _triage_map(db, ids)
+
+    def row(v: Vulnerability, due: date | None) -> list[object]:
+        t = tri.get(v.id)
+        return [
+            v.cve_id,
+            v.title,
+            v.severity,
+            v.cvss_score,
+            "yes" if v.exploited else "no",
+            "yes" if v.is_kev else "no",
+            f"{v.epss_score * 100:.1f}" if v.epss_score is not None else "",
+            v.published_at.date().isoformat() if v.published_at else "",
+            due.isoformat() if due and (t is None or t.status == "in_progress") else "",
+            t.status if t else "open",
+            t.note if t else "",
+            ", ".join(names.get(v.id, [])),
+            v.msrc_release,
+            f"https://nvd.nist.gov/vuln/detail/{v.cve_id}",
+        ]
+
+    header = [
+        "CVE",
+        "Title",
+        "Severity",
+        "CVSS",
+        "Exploited",
+        "CISA KEV",
+        "EPSS %",
+        "Published",
+        "Due",
+        "Status",
+        "Note",
+        "Products",
+        "MSRC release",
+        "Link",
+    ]
+    return csv_response("vulnerabilities", header, (row(v, due) for v, due in rows))
+
+
 @router.get("", response_model=VulnPage)
 def list_vulnerabilities(
     _: CurrentUser,
     db: DbDep,
-    settings: SettingsDep,
-    q: str | None = None,
-    confidence: list[Confidence] = Query(default=["confirmed", "potential"]),
-    severity: list[Severity] = Query(default=[]),
-    exploited: bool = False,
-    kev: bool = False,
-    product_id: list[int] = Query(default=[]),
-    published_from: date | None = None,
-    published_to: date | None = None,
-    triage: list[TriageStatus] = Query(default=[]),
-    release: str | None = Query(default=None, max_length=16),
-    min_epss: float | None = Query(default=None, ge=0, le=1),
-    due: Literal["overdue", "week"] | None = None,
-    exposed: bool = False,
-    sort: Literal["risk", "newest", "cvss", "epss", "due"] = "risk",
+    f: VulnFilters = Depends(),
     page: int = Query(default=1, ge=1, le=10_000),
     page_size: int = Query(default=25, ge=1, le=100),
 ) -> VulnPage:
-    due_col = due_date_expr(load_policy(db), settings.scheduler_timezone)
-    stmt = filtered(
-        q=q,
-        confidence=list(confidence),
-        severity=list(severity),
-        exploited=exploited,
-        kev=kev,
-        product_id=product_id,
-        published_from=published_from,
-        published_to=published_to,
-        tz=settings.scheduler_timezone,
-        triage=list(triage),
-        release=release,
-        min_epss=min_epss,
-        due=due,
-        due_expr=due_col,
-        exposed=exposed,
-    )
+    stmt, due_col, order = f.stmt, f.due_col, f.order()
     total = db.scalar(select(func.count()).select_from(stmt.subquery())) or 0
-    newest = func.coalesce(Vulnerability.published_at, Vulnerability.first_seen_at).desc()
-    order = {
-        # Exploited first, then likely to be exploited soon (EPSS ≥ 10 %), then severity.
-        "risk": (
-            Vulnerability.exploited.desc(),
-            (func.coalesce(Vulnerability.epss_score, 0) >= HIGH_EPSS).desc(),
-            SEVERITY_RANK.desc(),
-            Vulnerability.epss_score.desc().nulls_last(),
-            Vulnerability.cvss_score.desc().nulls_last(),
-            newest,
-        ),
-        "newest": (newest, Vulnerability.id.desc()),
-        "cvss": (Vulnerability.cvss_score.desc().nulls_last(), newest),
-        "epss": (Vulnerability.epss_score.desc().nulls_last(), newest),
-        "due": (due_col.asc().nulls_last(), SEVERITY_RANK.desc(), newest),
-    }[sort]
     rows = db.execute(
         stmt.add_columns(due_col.label("due")).order_by(*order).offset((page - 1) * page_size).limit(page_size)
     ).all()

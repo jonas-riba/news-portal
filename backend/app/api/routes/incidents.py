@@ -6,10 +6,11 @@ from datetime import date, datetime, time, timedelta
 from typing import Literal
 from zoneinfo import ZoneInfo
 
-from fastapi import APIRouter, Query
+from fastapi import APIRouter, Depends, Query, Response
 from pydantic import BaseModel
 from sqlalchemy import Select, func, or_, select
 
+from app.api.csvexport import EXPORT_LIMIT, csv_response
 from app.api.deps import CurrentUser, DbDep, SettingsDep
 from app.models import Incident, Source
 from app.models.base import utcnow
@@ -116,40 +117,85 @@ def _out(i: Incident, s: Source) -> IncidentOut:
     )
 
 
+class IncidentFilters:
+    """Filter query parameters shared by the list and the CSV export."""
+
+    def __init__(
+        self,
+        settings: SettingsDep,
+        q: str | None = None,
+        kind: list[Kind] = Query(default=[]),
+        verification: list[Verification] = Query(default=[]),
+        country: list[str] = Query(default=[]),
+        dach: bool = False,
+        sector: str | None = None,
+        actor: str | None = None,
+        date_from: date | None = None,
+        date_to: date | None = None,
+    ) -> None:
+        self.stmt = _filtered(
+            q=q,
+            kind=list(kind),
+            verification=list(verification),
+            country=country,
+            dach=dach,
+            sector=sector,
+            actor=actor,
+            date_from=date_from,
+            date_to=date_to,
+            tz=settings.scheduler_timezone,
+        ).order_by(Incident.disclosed_at.desc(), Incident.id.desc())
+
+
 @router.get("", response_model=IncidentPage)
 def list_incidents(
     _: CurrentUser,
     db: DbDep,
-    settings: SettingsDep,
-    q: str | None = None,
-    kind: list[Kind] = Query(default=[]),
-    verification: list[Verification] = Query(default=[]),
-    country: list[str] = Query(default=[]),
-    dach: bool = False,
-    sector: str | None = None,
-    actor: str | None = None,
-    date_from: date | None = None,
-    date_to: date | None = None,
+    f: IncidentFilters = Depends(),
     page: int = Query(default=1, ge=1, le=10_000),
     page_size: int = Query(default=30, ge=1, le=100),
 ) -> IncidentPage:
-    stmt = _filtered(
-        q=q,
-        kind=list(kind),
-        verification=list(verification),
-        country=country,
-        dach=dach,
-        sector=sector,
-        actor=actor,
-        date_from=date_from,
-        date_to=date_to,
-        tz=settings.scheduler_timezone,
-    )
-    total = db.scalar(select(func.count()).select_from(stmt.subquery())) or 0
-    rows = db.execute(
-        stmt.order_by(Incident.disclosed_at.desc(), Incident.id.desc()).offset((page - 1) * page_size).limit(page_size)
-    ).all()
+    total = db.scalar(select(func.count()).select_from(f.stmt.order_by(None).subquery())) or 0
+    rows = db.execute(f.stmt.offset((page - 1) * page_size).limit(page_size)).all()
     return IncidentPage(items=[_out(i, s) for i, s in rows], total=total, page=page, page_size=page_size)
+
+
+@router.get("/export.csv")
+def export_incidents(_: CurrentUser, db: DbDep, f: IncidentFilters = Depends()) -> Response:
+    rows = db.execute(f.stmt.limit(EXPORT_LIMIT)).all()
+    header = [
+        "Disclosed",
+        "Organisation",
+        "Country",
+        "Kind",
+        "Verification",
+        "Sector",
+        "Threat actor",
+        "Records",
+        "Title",
+        "Source",
+        "Link",
+    ]
+    return csv_response(
+        "cyberattacks",
+        header,
+        (
+            [
+                i.disclosed_at.date().isoformat() if i.disclosed_at else "",
+                i.organisation,
+                i.country,
+                i.kind,
+                i.verification,
+                i.sector,
+                i.threat_actor,
+                i.records_affected,
+                i.title,
+                s.name,
+                i.url,
+            ]
+            for i, s in rows
+        ),
+    )
 
 
 @router.get("/facets")

@@ -4,6 +4,7 @@ import { type FormEvent, useEffect, useState } from 'react'
 import { Link, useSearchParams } from 'react-router'
 import { EmptyState, PageHeader, Select } from '@/components/common'
 import { ConfidenceBadge, DevicesBadge, DueBadge, EpssBadge, ExploitBadges, HIGH_EPSS, SeverityBadge, TRIAGE, TriageBadge } from '@/components/vuln'
+import { ExportButton } from '@/components/ExportButton'
 import { SavedViews } from '@/components/SavedViews'
 import { TimeRangeFilter } from '@/components/TimeRangeFilter'
 import { withRange } from '@/lib/timeRange'
@@ -358,7 +359,14 @@ export function SecurityPage() {
   const admin = isAdmin(user)
   const [params, setParams] = useSearchParams()
   const [search, setSearch] = useState(params.get('q') ?? '')
-  const [open, setOpen] = useState<string | null>(null)
+  // the open CVE is part of the URL, so a CVE can be linked and opened from search
+  const open = params.get('cve')
+  const setOpen = (cve: string | null) => {
+    const next = new URLSearchParams(params)
+    if (cve) next.set('cve', cve)
+    else next.delete('cve')
+    setParams(next, { replace: true })
+  }
   const [selected, setSelected] = useState<string[]>([])
   useEffect(() => setSearch(params.get('q') ?? ''), [params])
   const set = (key: string, value: string | string[] | null) => {
@@ -375,6 +383,7 @@ export function SecurityPage() {
   const page = Number(params.get('page') ?? '1')
 
   const query = withRange(params, 'published_from', 'published_to')
+  query.delete('cve')
   query.delete('confidence')
   confidence.forEach((c) => query.append('confidence', c))
   query.delete('triage')
@@ -396,14 +405,19 @@ export function SecurityPage() {
 
   const data = vulns.data
   const totalPages = data ? Math.max(1, Math.ceil(data.total / PAGE_SIZE)) : 1
-  const anyFilter = [...params.keys()].some((k) => k !== 'page')
+  const anyFilter = [...params.keys()].some((k) => k !== 'page' && k !== 'cve')
 
   return (
     <>
       <PageHeader
         title="Security & Vulnerabilities"
         description="CVEs from MSRC, NVD and CISA KEV that match your monitored products."
-        actions={<SavedViews page="security" />}
+        actions={
+          <>
+            <SavedViews page="security" />
+            <ExportButton path="/api/vulnerabilities/export.csv" query={query} />
+          </>
+        }
       />
       <Card className="grid gap-3 p-4">
         <form onSubmit={onSearch} className="flex gap-2" role="search">

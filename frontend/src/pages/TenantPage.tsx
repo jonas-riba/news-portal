@@ -108,7 +108,14 @@ function ItemDialog({ id, onClose }: { id: number; onClose: () => void }) {
 export function TenantPage() {
   const [params, setParams] = useSearchParams()
   const [search, setSearch] = useState(params.get('q') ?? '')
-  const [open, setOpen] = useState<number | null>(null)
+  const item = Number(params.get('item'))
+  const open = Number.isInteger(item) && item > 0 ? item : null
+  const setOpen = (id: number | null) => {
+    const next = new URLSearchParams(params)
+    if (id) next.set('item', String(id))
+    else next.delete('item')
+    setParams(next, { replace: true })
+  }
   useEffect(() => setSearch(params.get('q') ?? ''), [params])
   const kind = (params.get('kind') === 'message' ? 'message' : 'issue') as TenantKind
   const set = (key: string, value: string | null) => {
@@ -121,6 +128,7 @@ export function TenantPage() {
   const switchKind = (k: TenantKind) => setParams(k === 'issue' ? {} : { kind: k }, { replace: true })
   const page = Number(params.get('page') ?? '1')
   const query = withRange(params)
+  query.delete('item')
   query.set('kind', kind)
   query.set('page_size', String(PAGE_SIZE))
 
@@ -140,7 +148,7 @@ export function TenantPage() {
   const data = list.data
   const s = status.data?.summary
   const totalPages = data ? Math.max(1, Math.ceil(data.total / PAGE_SIZE)) : 1
-  const anyFilter = [...params.keys()].some((k) => k !== 'page' && k !== 'kind')
+  const anyFilter = [...params.keys()].some((k) => k !== 'page' && k !== 'kind' && k !== 'item')
 
   function onSearch(e: FormEvent) {
     e.preventDefault()

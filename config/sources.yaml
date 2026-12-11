@@ -9,6 +9,7 @@
 #   skip_tag_prefixes  — skip items whose product tags ALL start with one of these (out of scope)
 #   skip_title_prefixes — skip items whose title starts with one of these (adverts)
 #   only_matching      — general sources: keep only Microsoft items that match a portal category
+#   default_country    — incidents: CH / DE / AT for national newsrooms when an article names no country
 #
 # All URLs verified on 2026-12-07.
 
@@ -75,6 +76,52 @@ sources:
     default_categories: []
     fetch_config: {max_age_days: 60, only_matching: true}
 
+  # --- Added 2026-12-11 (all feeds checked with the portal's parser on that day) ---------------
+  - key: windows-itpro-blog
+    name: Windows IT Pro Blog (Microsoft)
+    kind: rss
+    url: https://techcommunity.microsoft.com/t5/s/gxcuf89792/rss/board?board.id=Windows-ITPro-blog
+    default_categories: [windows]
+    fetch_config: {max_age_days: 180}
+
+  - key: exchange-team-blog
+    name: Exchange Team Blog (Microsoft)
+    kind: rss
+    url: https://techcommunity.microsoft.com/t5/s/gxcuf89792/rss/board?board.id=Exchange
+    default_categories: [exchange]
+    fetch_config: {max_age_days: 180}
+
+  - key: entra-blog
+    name: Microsoft Entra Blog
+    kind: rss
+    url: https://techcommunity.microsoft.com/t5/s/gxcuf89792/rss/board?board.id=microsoft-entra-blog
+    default_categories: [entra]
+    fetch_config: {max_age_days: 180}
+
+  # Tony Redmond & team: practical Microsoft 365 administration, changes and their consequences.
+  - key: office365itpros
+    name: Office 365 for IT Pros
+    kind: rss
+    url: https://office365itpros.com/feed/
+    default_categories: []
+    fetch_config: {max_age_days: 60, only_matching: true}
+
+  # Günter Born: known issues after Windows / Office / Exchange patches, often first in German.
+  - key: borncity
+    name: Borns Tech and Windows World (Microsoft topics)
+    kind: rss
+    url: https://borncity.com/blog/feed/
+    default_categories: []
+    fetch_config: {max_age_days: 60, only_matching: true}
+
+  # Zero Day Initiative: the monthly "Security Update Review" of each Patch Tuesday.
+  - key: zdi-blog
+    name: Zero Day Initiative (Microsoft topics)
+    kind: rss
+    url: https://www.zerodayinitiative.com/blog?format=rss
+    default_categories: []
+    fetch_config: {max_age_days: 120, only_matching: true}
+
   # --- Cyberattack overview (section: incidents) — verified 2026-12-08 -------------------------
   - key: hibp-breaches
     name: Have I Been Pwned — breach catalog
@@ -123,4 +170,34 @@ sources:
     kind: rss
     section: incidents
     url: https://feeds.feedburner.com/TheHackersNews
+    fetch_config: {max_age_days: 120}
+
+  # --- DACH newsrooms, added 2026-12-11 (German titles are recognised as well) -----------------
+  - key: heise-security
+    name: heise Security
+    kind: rss
+    section: incidents
+    url: https://www.heise.de/security/feed.xml
+    fetch_config: {max_age_days: 120}
+
+  # Swiss IT newsrooms: an incident without a named country is counted as Switzerland.
+  - key: inside-it
+    name: inside-it.ch
+    kind: rss
+    section: incidents
+    url: https://www.inside-it.ch/rss.xml
+    fetch_config: {max_age_days: 120, default_country: CH}
+
+  - key: netzwoche
+    name: Netzwoche
+    kind: rss
+    section: incidents
+    url: https://www.netzwoche.ch/rss.xml
+    fetch_config: {max_age_days: 120, default_country: CH}
+
+  - key: borncity-security
+    name: Borns Tech and Windows World — security incidents
+    kind: rss
+    section: incidents
+    url: https://borncity.com/blog/category/sicherheit/feed/
     fetch_config: {max_age_days: 120}
