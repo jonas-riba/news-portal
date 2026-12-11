@@ -1,0 +1,105 @@
+# User manual (short)
+
+The Microsoft Intelligence Portal collects Microsoft news, vulnerabilities and cyberattacks once a day at 06:00
+and shows what matters for **your** products. This page explains how to use it. Installation and
+administration are in the [setup guide](setup-guide.md).
+
+## Sign in
+
+- **Microsoft account**: *Sign in with Microsoft*, if your administrator has given you access.
+- **Local account**: user name and password.
+
+**Readers** can see everything and keep their own read marks, bookmarks and saved views. Only
+**administrators** can change assessments, products, sources and settings.
+
+## Your daily five minutes
+
+1. **Open the Dashboard → *Needs your attention*.** It lists only what needs action, most urgent first:
+   - red: exploited vulnerabilities nobody has assessed, overdue patches, open incidents in your tenant;
+   - orange: patches due this week, Message center actions due soon, a failed or missing collection run, an
+     old backup;
+   - blue: unread important news, attacks in Switzerland, Germany or Austria, sources that fail.
+
+   Click a line to open the matching list. **All clear** means there is nothing to do.
+2. **Work through the red lines on *Security & Vulnerabilities*** (see below).
+3. **Skim the unread important news** and mark it read.
+4. **Check the cyberattacks in CH/DE/AT.** Is a partner or supplier affected?
+
+The numbers next to the menu items show the same counts, so you can see at a glance where something is waiting.
+
+## Finding things
+
+Press **`Ctrl K`** (Mac: `⌘ K`) or **`/`**, or click *Search…* at the top of the menu. Type:
+
+| You type | You get |
+|---|---|
+| A CVE number (`CVE-2026-21311`) | That vulnerability, opened directly |
+| A KB number (`KB5072033`) | The vulnerabilities that update fixes |
+| A word (`exchange`, `teams`) | Matching vulnerabilities, news, cyberattacks, tenant items and products |
+| A page name (`patch`, `trends`) | That page |
+
+Use the arrow keys and press **Enter** to open a result. News and cyberattacks open the original article in a new tab.
+
+## Security & Vulnerabilities
+
+This page lists the CVEs that match your monitored products. The match label says how sure the portal is:
+- *confirmed*: your version is affected;
+- *potential*: the product is affected, but your version is unknown or not entered;
+- *unconfirmed*: the product is only named in the advisory text. These are hidden by default.
+
+**Assess a vulnerability:** open it and set *Your assessment*:
+
+| Status | Meaning |
+|---|---|
+| Open | Not yet assessed |
+| In progress | Being assessed or patched; still counts as open risk |
+| Patched | Update installed or mitigated |
+| Not affected | The vulnerable component or configuration is not used |
+| Risk accepted | Deliberately accepted; reopened automatically if it becomes exploited or more severe |
+
+Add a short note (ticket number, reason), so colleagues know why.
+
+**Many at once:** tick several rows. In the bar that appears, choose the new status, add a note if needed,
+and click *Apply*.
+
+**Priorities:** sort by *Highest risk first*. The **due date** comes from the remediation policy (defaults; an administrator can change them):
+- exploited: 7 days;
+- critical: 14 days;
+- high: 30 days;
+- medium: 90 days;
+- low: 180 days.
+
+**EPSS** is the probability of exploitation in the next 30 days; 10 % or more is high.
+
+**Share one vulnerability:** copy the address bar while it is open (`…/security?cve=CVE-…`) and paste it into a
+ticket or chat.
+
+## Other pages
+
+| Page | Use it for |
+|---|---|
+| **Microsoft News** | New articles, tagged by product and rated by importance. *Mark all shown as read* clears the list; bookmark what you want to keep |
+| **Patch Tuesday** | One Microsoft monthly release: affected products, KB numbers, how many are already patched |
+| **Cyberattacks** | Data breaches, ransomware claims and attack reports. *DACH only* shows Switzerland, Germany and Austria. Ransomware entries are **claims by criminals, not confirmed** |
+| **Microsoft 365 Tenant** | Service incidents and Message center posts for your own tenant (if connected) |
+| **Trends** | Is the open risk going down? New vs closed per week or month |
+| **Weekly Report** | Summary for any period, for management; *Print / save as PDF* |
+
+## Filters, time frames and views
+
+- **Filters stay in the address**: bookmark a filtered list or send the link to a colleague.
+- **Time frame**: every list has one. Choose a preset (*Last 7 days*, *Last quarter*, …) or *Custom range…*.
+  Presets move with the calendar; a custom range stays fixed.
+- **Saved views**: *Views → Save current filters…* keeps a filter combination under a name. Only you see your
+  views.
+- **Export**: on Security and Cyberattacks, *Export* downloads the current list as a CSV file. Excel opens it
+  directly.
+
+## Something looks wrong?
+
+| You see | Meaning |
+|---|---|
+| *The last collection run failed* in Needs attention | The morning run had a problem. An administrator checks *Collection History* |
+| A CVE for a product you do not use | An administrator removes the product or corrects its versions under *Monitored Products*, or you mark the CVE *Not affected* |
+| A CVE marked *potential* although you are on the latest version | An administrator enters your deployed version under *Monitored Products*. Matches then become exact |
+| The same attack twice | Two newsrooms reported it; each entry links to its own source |

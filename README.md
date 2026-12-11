@@ -23,6 +23,7 @@ repository.
 
 **Start here:** [`docs/setup-guide.md`](docs/setup-guide.md) — the complete setup and operations guide
 (installation, every configuration variable, first steps, daily use, updates, backups, troubleshooting).
+For everyday users: the short [`docs/user-manual.md`](docs/user-manual.md).
 
 ## Stack
 

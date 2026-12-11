@@ -9,7 +9,8 @@ This guide covers the whole life of a Microsoft Intelligence Portal installation
 - updates, backups and troubleshooting.
 
 Topics that need more detail have their own documents, linked at each step and in the
-[document index](#document-index) at the end.
+[document index](#document-index) at the end. For the people who only **use** the portal, there is a
+short [user manual](user-manual.md).
 
 ---
 
@@ -142,6 +143,13 @@ After a change, run `docker compose up -d` (or `./scripts/update-standalone.sh`)
 | `WEB_CONCURRENCY` | `2` | Web server worker processes |
 | `COOKIE_SECURE` | `true` | Must be `true` behind HTTPS; `false` only for plain HTTP on the LAN |
 | `WEB_PORT` | `8000` | Host port in the plain-HTTP standalone setup |
+| `SESSION_IDLE_HOURS` | `12` | A sign-in ends after this many hours without activity |
+| `SESSION_ABSOLUTE_HOURS` | `168` | A sign-in ends after this many hours at the latest (7 days) |
+| `LOGIN_MAX_FAILURES` | `5` | Failed sign-ins per user name before a temporary lock (per IP address: four times this) |
+| `LOGIN_FAILURE_WINDOW_MINUTES` | `15` | Window in which failures are counted; the lock lifts once older failures leave it |
+
+Other settings in `backend/app/config.py` (database host and port, pool size, NVD history depth, heartbeat
+and queue intervals) are internal defaults for the Docker setup and do not need changing.
 
 ### Notifications ([notifications.md](notifications.md))
 
@@ -388,6 +396,7 @@ Changes go to `main` only after these pass. The VM deploys from `main`.
 
 | Document | Content |
 |---|---|
+| [user-manual.md](user-manual.md) | Short manual for everyday users: daily routine, search, assessing CVEs, filters |
 | [deployment-standalone.md](deployment-standalone.md) | Installing on a Proxmox VM step by step |
 | [https-standalone.md](https-standalone.md) | HTTPS with Caddy on the VM |
 | [deployment-coolify.md](deployment-coolify.md) | Deploying with Coolify |
