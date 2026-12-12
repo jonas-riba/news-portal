@@ -74,9 +74,7 @@ class Worker:
         log.info("became scheduler leader", extra={"worker_id": self.worker_id, "jobs": jobs})
         # The scheduler keeps jobs in memory: if the worker was down at the scheduled time, catch up once.
         with session_scope() as db:
-            catch_up_if_missed(
-                db, self.settings.collection_hour, self.settings.collection_minute, self.settings.scheduler_timezone
-            )
+            catch_up_if_missed(db, self.settings.collection_slots, self.settings.scheduler_timezone)
 
     def leader_alive(self) -> bool:
         """The lock lives as long as its database session. Verify this session still owns it."""

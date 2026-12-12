@@ -138,7 +138,7 @@ export function IncidentsPage() {
         {list.isFetching && <RefreshCw className="size-4 animate-spin" />}
       </div>
       {data && data.items.length === 0 && (
-        <EmptyState title="No entries">{anyFilter ? 'Try other filters.' : 'Collected with the daily run — or start one now.'}</EmptyState>
+        <EmptyState title="No entries">{anyFilter ? 'Try other filters.' : 'Collected with every scheduled run — or start one now.'}</EmptyState>
       )}
       <ul className="grid gap-3">
         {data?.items.map((i) => (

@@ -176,7 +176,7 @@ def test_dashboard(client, db):
     assert d["news"]["unread"] == 3 and d["news"]["important_unread"] == 2
     assert d["vulnerabilities"]["new_today"] == 0 and d["vulnerabilities"]["latest_exploited"] == []
     assert d["collection"]["last_success"]["status"] == "succeeded"
-    assert d["collection"]["schedule"] == "daily 06:00 Europe/Zurich"
+    assert d["collection"]["schedule"] == "daily 06:00, 12:00, 17:00 Europe/Zurich"
     assert [a["importance"] for a in d["latest_important"]] == ["high", "critical"]
 
 
@@ -188,5 +188,5 @@ def test_next_scheduled_run_handles_dst():
 
     z = ZoneInfo("Europe/Zurich")
     before = datetime(2026, 3, 28, 7, 0, tzinfo=z)  # day before the switch to summer time
-    nxt = next_scheduled_run(before, 6, 0, "Europe/Zurich")
+    nxt = next_scheduled_run(before, [(6, 0)], "Europe/Zurich")
     assert nxt.astimezone(z).hour == 6 and nxt.astimezone(z).day == 29

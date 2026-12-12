@@ -46,7 +46,7 @@ Web and worker share one image (`Dockerfile`, multi-stage: Node builds the front
 - **No overlapping runs**: APScheduler `max_instances=1` + `coalesce=True`, and in addition each run claims a run-level advisory lock, which also serialises manual runs.
 - **Recovery after restarts**: on start-up the leader marks runs left in `running` with a stale heartbeat as `interrupted`, and performs a catch-up run if today's 06:00 run was missed (configurable grace period). APScheduler uses an in-memory job store; the durable state lives in `collection_runs`, which keeps recovery logic explicit and testable.
 
-Redis/Celery would add a service and failure mode without benefit at this scale (one daily run, occasional manual runs).
+Redis/Celery would add a service and failure mode without benefit at this scale (three runs a day, occasional manual runs).
 
 ### D3 — Migrations: explicit Alembic step, advisory-locked, before the web server starts
 The requirement asks for exactly three services *and* migrations that are separate from normal application start-up and run once per deployment. Design:

@@ -41,7 +41,7 @@ export function TenantCard() {
         </CardTitle>
         <CardDescription>
           Read-only connection to your own tenant through an Entra app registration (MS_TENANT_ID, MS_CLIENT_ID, MS_CLIENT_SECRET in .env).
-          Collected with the daily run. Setup: docs/microsoft-tenant.md.
+          Collected with every scheduled run. Setup: docs/microsoft-tenant.md.
         </CardDescription>
       </CardHeader>
       <CardContent className="grid gap-3 text-sm">

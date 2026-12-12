@@ -185,7 +185,7 @@ export function NewsPage() {
 
       {data && data.items.length === 0 && (
         <EmptyState title="No articles match">
-          {anyFilter ? 'Try removing some filters.' : 'Nothing collected yet — run a collection from the dashboard or wait for the daily run at 06:00.'}
+          {anyFilter ? 'Try removing some filters.' : 'Nothing collected yet — run a collection from the dashboard or wait for the next scheduled run.'}
         </EmptyState>
       )}
 

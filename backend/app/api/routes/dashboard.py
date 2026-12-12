@@ -28,13 +28,14 @@ from app.vulns.sla import due_date_expr, load_policy
 from app.vulns.triage import HANDLED
 
 
-def next_scheduled_run(now: datetime, hour: int, minute: int, tz: str) -> datetime:
+def next_scheduled_run(now: datetime, slots: list[tuple[int, int]], tz: str) -> datetime:
+    """The next scheduled run after `now` over all daily slots (DST-aware)."""
     zone = ZoneInfo(tz)
     local = now.astimezone(zone)
-    candidate = datetime.combine(local.date(), time(hour, minute), zone)
-    if candidate <= local:
-        candidate = datetime.combine(local.date() + timedelta(days=1), time(hour, minute), zone)
-    return candidate
+    candidates = [
+        datetime.combine(local.date() + timedelta(days=ahead), time(h, m), zone) for ahead in (0, 1) for h, m in slots
+    ]
+    return min(c for c in candidates if c > local)
 
 
 router = APIRouter(prefix="/api/dashboard", tags=["dashboard"])
@@ -194,11 +195,8 @@ def dashboard(user: CurrentUser, db: DbDep, settings: SettingsDep) -> dict[str, 
             "last_success": run_brief(last_success),
             "last_run": run_brief(last_run),
             "failing_sources": failing_sources,
-            "next_scheduled_at": next_scheduled_run(
-                now, settings.collection_hour, settings.collection_minute, settings.scheduler_timezone
-            ),
-            "schedule": f"daily {settings.collection_hour:02d}:{settings.collection_minute:02d} "
-            f"{settings.scheduler_timezone}",
+            "next_scheduled_at": next_scheduled_run(now, settings.collection_slots, settings.scheduler_timezone),
+            "schedule": settings.schedule_label,
             "worker": worker_status(db, settings),
         },
     }

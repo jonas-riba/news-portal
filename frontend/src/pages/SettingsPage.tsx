@@ -71,7 +71,7 @@ export function SettingsPage() {
             <CardTitle className="flex items-center gap-2">
               <Clock className="size-4 text-muted-foreground" /> Collection schedule
             </CardTitle>
-            <CardDescription>Configured with environment variables (COLLECTION_HOUR, COLLECTION_MINUTE, SCHEDULER_TIMEZONE).</CardDescription>
+            <CardDescription>Configured with environment variables (COLLECTION_TIMES, SCHEDULER_TIMEZONE).</CardDescription>
           </CardHeader>
           <CardContent>
             <Row label="Schedule">{dash.data?.collection.schedule ?? '—'}</Row>

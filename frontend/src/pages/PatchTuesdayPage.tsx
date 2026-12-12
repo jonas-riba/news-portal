@@ -64,7 +64,7 @@ export function PatchTuesdayPage() {
       {(releases.isError || detail.isError) && <Alert>Could not load the release: {((releases.error ?? detail.error) as Error).message}</Alert>}
       {releases.data && releases.data.length === 0 && (
         <EmptyState title="No Microsoft releases collected yet" icon={<CalendarDays className="size-6" />}>
-          Releases come from the MSRC security update guide with the daily collection run (the last months set by MSRC_MONTHS, default 3).
+          Releases come from the MSRC security update guide with every collection run (the last months set by MSRC_MONTHS, default 3).
         </EmptyState>
       )}
 

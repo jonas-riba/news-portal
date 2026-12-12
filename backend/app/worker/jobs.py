@@ -38,7 +38,7 @@ def housekeeping() -> None:
 
 
 def daily_collection() -> None:
-    """06:00 Europe/Zurich: queue a scheduled run and execute it right away."""
+    """At each COLLECTION_TIMES slot: queue a scheduled run and execute it right away."""
     with session_scope() as db:
         try:
             enqueue_run(db, "scheduled")
@@ -57,13 +57,15 @@ def register_jobs(scheduler: BaseScheduler, settings: Settings) -> None:
     if _SKIP_FILTER not in sched_log.filters:
         sched_log.addFilter(_SKIP_FILTER)
     common = {"replace_existing": True, "max_instances": 1, "coalesce": True}
-    scheduler.add_job(
-        daily_collection,
-        CronTrigger(hour=settings.collection_hour, minute=settings.collection_minute, timezone=tz),
-        id="daily_collection",
-        misfire_grace_time=3600,
-        **common,
-    )
+    # One job per slot. If a run is still busy at the next slot, that slot is skipped (no overlap).
+    for hour, minute in settings.collection_slots:
+        scheduler.add_job(
+            daily_collection,
+            CronTrigger(hour=hour, minute=minute, timezone=tz),
+            id=f"collection_{hour:02d}{minute:02d}",
+            misfire_grace_time=1800,
+            **common,
+        )
     scheduler.add_job(run_queue, IntervalTrigger(seconds=settings.queue_poll_seconds), id="collection_queue", **common)
     scheduler.add_job(
         housekeeping,

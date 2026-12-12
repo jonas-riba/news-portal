@@ -34,9 +34,10 @@ the rest of the run is not affected.
 
 ## Cost
 
-Each summary is one short request (low effort, at most 2,000 output tokens). With the default limit of 20
-per run and one run per day this is a few hundred requests per month at most; the actual amount depends on
-how much important news is published. Lower `AI_SUMMARIES_PER_RUN` or switch the option off to limit cost.
+Each summary is one short request (low effort, at most 2,000 output tokens). Each article is summarised
+only once, so the number of runs per day does not change the total: it depends on how much important news
+is published, typically a few hundred requests per month. The limit of 20 per run (at most 60 a day with
+three runs) only caps unusual days. Lower `AI_SUMMARIES_PER_RUN` or switch the option off to limit cost.
 
 ## Details
 

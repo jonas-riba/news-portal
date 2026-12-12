@@ -200,9 +200,9 @@ def test_catch_up_after_missed_scheduled_run(db):
     from app.collection.runner import catch_up_if_missed
 
     now = datetime(2026, 12, 8, 6, 20, tzinfo=UTC)  # 07:20 in Zurich: today's 06:00 run was missed
-    run = catch_up_if_missed(db, 6, 0, "Europe/Zurich", now=now)
+    run = catch_up_if_missed(db, [(6, 0)], "Europe/Zurich", now=now)
     assert run is not None and run.trigger == "catch-up"
-    assert catch_up_if_missed(db, 6, 0, "Europe/Zurich", now=now) is None  # only once
+    assert catch_up_if_missed(db, [(6, 0)], "Europe/Zurich", now=now) is None  # only once
 
 
 def test_no_catch_up_when_a_run_happened_after_the_schedule(db):
@@ -212,6 +212,6 @@ def test_no_catch_up_when_a_run_happened_after_the_schedule(db):
 
     db.add(CollectionRun(trigger="manual", status="succeeded", queued_at=datetime(2026, 12, 8, 5, 30, tzinfo=UTC)))
     db.commit()
-    assert catch_up_if_missed(db, 6, 0, "Europe/Zurich", now=datetime(2026, 12, 8, 9, 0, tzinfo=UTC)) is None
+    assert catch_up_if_missed(db, [(6, 0)], "Europe/Zurich", now=datetime(2026, 12, 8, 9, 0, tzinfo=UTC)) is None
     # Before today's 06:00 the reference is yesterday's 06:00 — the 06:30 Zurich manual run covers today only.
-    assert catch_up_if_missed(db, 6, 0, "Europe/Zurich", now=datetime(2026, 12, 8, 4, 0, tzinfo=UTC)) is None
+    assert catch_up_if_missed(db, [(6, 0)], "Europe/Zurich", now=datetime(2026, 12, 8, 4, 0, tzinfo=UTC)) is None

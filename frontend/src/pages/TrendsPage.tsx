@@ -77,7 +77,7 @@ export function TrendsPage() {
             title="Open vulnerabilities"
             description={
               t.daily.length
-                ? 'Recorded after each daily collection run. Open = matched to your products (confirmed or potential) and not yet patched, ruled out or accepted.'
+                ? 'Recorded once a day (the last collection run of each day counts). Open = matched to your products (confirmed or potential) and not yet patched, ruled out or accepted.'
                 : 'Recorded after each collection run — the history starts with the first run after this update.'
             }
           >
@@ -91,7 +91,7 @@ export function TrendsPage() {
                 <LineChart labels={dayLabels} series={stock} ariaLabel="Open, overdue and exploited open vulnerabilities per day" />
                 {t.daily.length < 3 && (
                   <p className="text-xs text-muted-foreground">
-                    Only {t.daily.length} day{t.daily.length === 1 ? '' : 's'} recorded so far (since {t.first_snapshot}) — the line grows with every daily run.
+                    Only {t.daily.length} day{t.daily.length === 1 ? '' : 's'} recorded so far (since {t.first_snapshot}) — the line grows by one point per day.
                   </p>
                 )}
                 <ChartTable labels={dayLabels} series={stock} labelHeader="Day" />

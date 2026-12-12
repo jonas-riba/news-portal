@@ -180,3 +180,65 @@ def test_queue_poll_skip_warning_is_filtered():
 
     assert not f.filter(rec("run_queue (trigger: interval[0:00:05], next run at: 2026-12-11 03:00:05 CET)"))
     assert f.filter(rec("daily_collection (trigger: cron[hour='6', minute='0'], next run at: 2026-12-12)"))
+
+
+def test_collection_times_parse_and_validate():
+    from app.config import parse_times
+
+    assert parse_times("17:00, 06:00,12:00,06:00") == [(6, 0), (12, 0), (17, 0)]
+    assert parse_times("6:30") == [(6, 30)]
+    for bad in ("", "25:00", "06:60", "noon", "06"):
+        with pytest.raises(ValueError):
+            parse_times(bad)
+
+
+def test_schedule_with_three_times():
+    from datetime import UTC, datetime
+    from zoneinfo import ZoneInfo
+
+    from app.api.routes.dashboard import next_scheduled_run
+    from app.collection.runner import last_scheduled_time
+    from app.services.attention import stale_run_hours
+
+    slots = [(6, 0), (12, 0), (17, 0)]
+    z = ZoneInfo("Europe/Zurich")
+    at = datetime(2026, 12, 8, 13, 0, tzinfo=z)
+    assert next_scheduled_run(at, slots, "Europe/Zurich").astimezone(z).hour == 17
+    assert last_scheduled_time(at, slots, "Europe/Zurich").astimezone(z).hour == 12
+    late = datetime(2026, 12, 8, 22, 0, tzinfo=z)
+    nxt = next_scheduled_run(late, slots, "Europe/Zurich").astimezone(z)
+    assert (nxt.day, nxt.hour) == (9, 6)
+    early = datetime(2026, 12, 8, 5, 0, tzinfo=z)
+    prev = last_scheduled_time(early, slots, "Europe/Zurich").astimezone(z)
+    assert (prev.day, prev.hour) == (7, 17)
+    assert stale_run_hours(slots) == 19  # longest gap 17:00 → 06:00 = 13 h, plus 6 h slack
+    assert stale_run_hours([(6, 0)]) == 30  # one daily run: as before
+    tz = "Europe/Zurich"
+    assert last_scheduled_time(at.astimezone(UTC), slots, tz) == last_scheduled_time(at, slots, tz)
+
+
+def test_catch_up_uses_the_latest_slot(db):
+    from datetime import UTC, datetime
+
+    from app.collection.runner import catch_up_if_missed
+    from app.models import CollectionRun
+
+    slots = [(6, 0), (12, 0), (17, 0)]
+    db.add(CollectionRun(trigger="scheduled", status="succeeded", queued_at=datetime(2026, 12, 8, 5, 0, tzinfo=UTC)))
+    db.commit()
+    # 14:00 Zurich: the 06:00 run happened, the 12:00 run is missing → one catch-up run
+    run = catch_up_if_missed(db, slots, "Europe/Zurich", now=datetime(2026, 12, 8, 13, 0, tzinfo=UTC))
+    assert run is not None and run.trigger == "catch-up"
+
+
+def test_one_scheduler_job_per_collection_time():
+    from apscheduler.schedulers.background import BackgroundScheduler
+
+    from app.config import get_settings
+    from app.worker.jobs import register_jobs
+
+    settings = get_settings().model_copy(update={"collection_times": "06:00,12:00,17:00"})
+    sched = BackgroundScheduler(timezone="Europe/Zurich")
+    register_jobs(sched, settings)
+    ids = {j.id for j in sched.get_jobs()}
+    assert {"collection_0600", "collection_1200", "collection_1700"} <= ids

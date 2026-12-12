@@ -523,7 +523,7 @@ export function SecurityPage() {
       {admin && selected.length > 0 && <BulkBar selected={selected} onDone={() => setSelected([])} />}
       {data && data.items.length === 0 && (
         <EmptyState title="No matching vulnerabilities">
-          {anyFilter ? 'Try other filters.' : 'Nothing matched yet — vulnerabilities are collected with the daily run (or “Run collection now”).'}
+          {anyFilter ? 'Try other filters.' : 'Nothing matched yet — vulnerabilities are collected with every scheduled run (or “Run collection now”).'}
         </EmptyState>
       )}
 

@@ -73,7 +73,7 @@ export function CollectionPage() {
       />
       {runs.isError && <Alert>Could not load runs: {(runs.error as Error).message}</Alert>}
       {runs.data?.length === 0 && (
-        <EmptyState title="No collection runs yet">The first scheduled run happens at 06:00 — or start one now.</EmptyState>
+        <EmptyState title="No collection runs yet">Runs start automatically at the scheduled times — or start one now.</EmptyState>
       )}
       <div className="grid gap-2">
         {runs.data?.map((r) => {

@@ -1,6 +1,6 @@
 # Notifications (Microsoft Teams and email)
 
-After every collection run (the daily 06:00 run and manual runs) the worker sends a **digest of what is
+After every collection run (the scheduled runs at 06:00, 12:00 and 17:00 and manual runs) the worker sends a **digest of what is
 new since the previous message**. Nothing is sent when nothing is new; a failed or partial run is always
 reported. Items are never repeated: each digest covers the window since the last successful delivery.
 

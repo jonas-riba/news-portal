@@ -10,7 +10,7 @@ repository.
 > Microsoft topics; categorised and deduplicated), vulnerabilities from MSRC, NVD and CISA KEV with change history, an editable
 > product inventory with confirmed / potential / unconfirmed matching, a **Cyberattacks** overview
 > (verified breaches from Have I Been Pwned, ransomware leak-site claims from ransomware.live, incident
-> reports from international and German-language security newsrooms), the daily 06:00 run with catch-up, manual runs and collection
+> reports from international and German-language security newsrooms), collection runs at 06:00, 12:00 and 17:00 with catch-up, manual runs and collection
 > history, **triage** of matched CVEs (patched / not affected / risk accepted, reopened automatically when
 > they escalate), a **digest to Microsoft Teams or email** after each run, **EPSS** exploit-prediction
 > scores, **remediation due dates**, a **Patch Tuesday** view per Microsoft release, suggested deployed

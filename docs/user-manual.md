@@ -1,6 +1,6 @@
 # User manual (short)
 
-The Microsoft Intelligence Portal collects Microsoft news, vulnerabilities and cyberattacks once a day at 06:00
+The Microsoft Intelligence Portal collects Microsoft news, vulnerabilities and cyberattacks three times a day (06:00, 12:00 and 17:00)
 and shows what matters for **your** products. This page explains how to use it. Installation and
 administration are in the [setup guide](setup-guide.md).
 
@@ -102,7 +102,7 @@ ticket or chat.
 
 | You see | Meaning |
 |---|---|
-| *The last collection run failed* in Needs attention | The morning run had a problem. An administrator checks *Collection History* |
+| *The last collection run failed* in Needs attention | The last scheduled run had a problem. An administrator checks *Collection History* |
 | A CVE for a product you do not use | An administrator removes the product or corrects its versions under *Monitored Products*, or you mark the CVE *Not affected* |
 | A CVE marked *potential* although you are on the latest version | An administrator enters your deployed version under *Monitored Products*. Matches then become exact |
 | The same attack twice | Two newsrooms reported it; each entry links to its own source |

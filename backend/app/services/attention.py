@@ -32,7 +32,14 @@ from app.vulns.triage import HANDLED
 
 DACH = ("CH", "DE", "AT")
 LEVEL_ORDER = {"critical": 0, "warning": 1, "info": 2}
-STALE_RUN_HOURS = 30  # a daily run plus some slack
+STALE_SLACK_HOURS = 6  # a run may take a while or be skipped once
+
+
+def stale_run_hours(slots: list[tuple[int, int]]) -> int:
+    """Hours without a successful run before warning: the longest gap between scheduled runs plus slack."""
+    minutes = sorted(h * 60 + m for h, m in slots)
+    gaps = [b - a for a, b in zip(minutes, minutes[1:], strict=False)] + [minutes[0] + 24 * 60 - minutes[-1]]
+    return -(-max(gaps) // 60) + STALE_SLACK_HOURS
 
 
 def _item(key: str, level: str, title: str, detail: str, count: int | None, href: str) -> dict[str, Any]:
@@ -154,6 +161,7 @@ def attention(db: Session, settings: Settings, user_id: int, now: datetime | Non
         select(func.max(CollectionRun.finished_at)).where(CollectionRun.status.in_(("succeeded", "partial")))
     )
     last_run = db.scalar(select(CollectionRun).order_by(CollectionRun.id.desc()).limit(1))
+    stale_hours = stale_run_hours(settings.collection_slots)
     if last_run is not None and last_run.status in ("failed", "interrupted"):
         items.append(
             _item(
@@ -165,12 +173,12 @@ def attention(db: Session, settings: Settings, user_id: int, now: datetime | Non
                 "/collection",
             )
         )
-    elif last_run is not None and (last_ok is None or last_ok < now - timedelta(hours=STALE_RUN_HOURS)):
+    elif last_run is not None and (last_ok is None or last_ok < now - timedelta(hours=stale_hours)):
         items.append(
             _item(
                 "run-stale",
                 "warning",
-                "No successful collection in the last 30 hours",
+                f"No successful collection in the last {stale_hours} hours",
                 "Data may be out of date — check that the worker is online.",
                 None,
                 "/collection",

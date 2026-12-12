@@ -16,7 +16,7 @@ short [user manual](user-manual.md).
 
 ## 1. What the portal does
 
-A self-hosted web application for an IT team that runs Microsoft 365 and Windows. Once a day it collects:
+A self-hosted web application for an IT team that runs Microsoft 365 and Windows. Three times a day (06:00, 12:00 and 17:00 by default) it collects:
 
 | Area | Sources | Page |
 |---|---|---|
@@ -53,7 +53,7 @@ switched on by you:
               └──────┬──────┘
                      │
               ┌──────▼──────┐        ┌─────────────┐
-              │  PostgreSQL │◄───────┤   worker    │  scheduler: daily collection run,
+              │  PostgreSQL │◄───────┤   worker    │  scheduler: collection runs,
               │   (db)      │        └──────┬──────┘  queue for manual runs, housekeeping
               └─────────────┘               │
                  volume pgdata              ▼
@@ -106,7 +106,7 @@ docker compose -f docker-compose.yml -f docker-compose.standalone.yml ps   # all
 Open `http://<vm-ip>:8000` and sign in as `admin` with `ADMIN_INITIAL_PASSWORD`. Then change the password
 (account menu → *Change password*).
 
-On first start, the worker sees that no daily run has happened yet and starts a **catch-up collection run**.
+On first start, the worker sees that no scheduled run has happened yet and starts a **catch-up collection run**.
 The first run takes about 5–10 minutes because it loads several months of vulnerability data; later runs are
 much shorter. Follow it under *Collection History*.
 
@@ -137,7 +137,7 @@ After a change, run `docker compose up -d` (or `./scripts/update-standalone.sh`)
 | `APP_ENV` | `production` | `production` hides the interactive API documentation (`/api/docs`) |
 | `LOG_LEVEL` | `INFO` | `DEBUG` for troubleshooting |
 | `SCHEDULER_TIMEZONE` | `Europe/Zurich` | Time zone for the schedule, due dates, reports and date filters |
-| `COLLECTION_HOUR` / `COLLECTION_MINUTE` | `6` / `0` | Time of the daily collection run |
+| `COLLECTION_TIMES` | `06:00,12:00,17:00` | Times of the collection runs each day, comma-separated (e.g. `06:00` for one run a day). The old `COLLECTION_HOUR` / `COLLECTION_MINUTE` are no longer used |
 | `NVD_API_KEY` | – | Optional, free; makes NVD collection about 10× faster |
 | `MSRC_MONTHS` | `3` | Months of MSRC security update documents kept current |
 | `WEB_CONCURRENCY` | `2` | Web server worker processes |
@@ -303,10 +303,13 @@ On News, Security, Cyberattacks and Tenant:
 - **Views → Save current filters…** stores the current filters, including the time frame, under a name.
 - Views are personal (per user). Saving under an existing name replaces that view.
 
-### The daily run
+### The collection runs
 
-- **When**: daily at `COLLECTION_HOUR:COLLECTION_MINUTE`.
-- **If the server was down**: a missed run is caught up automatically after start.
+- **When**: at each time in `COLLECTION_TIMES` (default 06:00, 12:00 and 17:00). If a run is still busy
+  at the next time, that time is skipped; runs never overlap.
+- **If the server was down**: one catch-up run starts automatically after start.
+- **Warning**: *Needs attention* reports a missing run when the last success is older than the longest
+  gap between two scheduled times plus six hours (19 hours with the default times).
 - **What it does**, in order:
   1. News and cyberattack sources.
   2. MSRC, NVD, CISA KEV and EPSS.
@@ -314,8 +317,8 @@ On News, Security, Cyberattacks and Tenant:
   4. Matching.
   5. AI summaries (when on).
   6. Retention.
-  7. A daily snapshot for Trends.
-  8. Notifications.
+  7. The snapshot for Trends (one per day; the day's last run counts).
+  8. Notifications: a digest is sent only when something is new or a problem needs attention.
 - **Failures**: each step is isolated, so one failing source does not stop the rest. The run is marked
   *partial*, and failures appear in Collection History and in the digest.
 

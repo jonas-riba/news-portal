@@ -175,7 +175,7 @@ function ProductDialog({ product, onClose }: { product: Product | null; onClose:
             <span>
               Take deployed versions from Intune
               <span className="block text-xs text-muted-foreground">
-                Filled by the daily run when the Microsoft 365 tenant connection is configured (Settings). Manual entries below are then replaced.
+                Filled by the collection runs when the Microsoft 365 tenant connection is configured (Settings). Manual entries below are then replaced.
               </span>
             </span>
           </label>

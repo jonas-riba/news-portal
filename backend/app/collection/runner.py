@@ -66,22 +66,22 @@ def enqueue_run(db: Session, trigger: str, user_id: int | None = None) -> Collec
     return run
 
 
-def last_scheduled_time(now: datetime, hour: int, minute: int, tz: str) -> datetime:
-    """The most recent scheduled time at or before `now` (DST-aware)."""
+def last_scheduled_time(now: datetime, slots: list[tuple[int, int]], tz: str) -> datetime:
+    """The most recent scheduled time at or before `now` over all daily slots (DST-aware)."""
     zone = ZoneInfo(tz)
     local = now.astimezone(zone)
-    candidate = datetime.combine(local.date(), time(hour, minute), zone)
-    if candidate > local:
-        candidate = datetime.combine(local.date() - timedelta(days=1), time(hour, minute), zone)
-    return candidate
+    candidates = [
+        datetime.combine(local.date() - timedelta(days=back), time(h, m), zone) for back in (0, 1) for h, m in slots
+    ]
+    return max(c for c in candidates if c <= local)
 
 
 def catch_up_if_missed(
-    db: Session, hour: int, minute: int, tz: str, now: datetime | None = None
+    db: Session, slots: list[tuple[int, int]], tz: str, now: datetime | None = None
 ) -> CollectionRun | None:
     """Queue one catch-up run when no run was queued since the last scheduled time (worker was down)."""
     now = now or utcnow()
-    since = last_scheduled_time(now, hour, minute, tz)
+    since = last_scheduled_time(now, slots, tz)
     recent = db.scalar(select(CollectionRun.id).where(CollectionRun.queued_at >= since).limit(1))
     if recent is not None:
         return None

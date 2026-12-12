@@ -11,6 +11,24 @@ from pydantic import Field, SecretStr, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 from sqlalchemy.engine import URL
 
+_TIME = re.compile(r"^(\d{1,2}):(\d{2})$")
+
+
+def parse_times(value: str) -> list[tuple[int, int]]:
+    """Parse '06:00, 12:00,17:00' into [(6, 0), (12, 0), (17, 0)], sorted and without duplicates."""
+    slots: set[tuple[int, int]] = set()
+    for part in value.split(","):
+        part = part.strip()
+        if not part:
+            continue
+        m = _TIME.match(part)
+        if not m or int(m[1]) > 23 or int(m[2]) > 59:
+            raise ValueError(f"COLLECTION_TIMES: {part!r} is not a time like 06:00")
+        slots.add((int(m[1]), int(m[2])))
+    if not slots:
+        raise ValueError("COLLECTION_TIMES needs at least one time, e.g. 06:00")
+    return sorted(slots)
+
 
 class Settings(BaseSettings):
     model_config = SettingsConfigDict(env_file=None, extra="ignore", case_sensitive=False)
@@ -44,8 +62,8 @@ class Settings(BaseSettings):
 
     # Worker
     scheduler_timezone: str = "Europe/Zurich"
-    collection_hour: int = Field(default=6, ge=0, le=23)
-    collection_minute: int = Field(default=0, ge=0, le=59)
+    # Scheduled collection runs per day, local times in scheduler_timezone ("HH:MM", comma-separated).
+    collection_times: str = "06:00,12:00,17:00"
     queue_poll_seconds: int = Field(default=20, ge=5, le=300)
     worker_heartbeat_seconds: int = 30
 
@@ -124,6 +142,21 @@ class Settings(BaseSettings):
     @classmethod
     def _upper(cls, v: str) -> str:
         return v.upper()
+
+    @field_validator("collection_times")
+    @classmethod
+    def _times(cls, v: str) -> str:
+        slots = parse_times(v)  # raises ValueError with a clear message
+        return ",".join(f"{h:02d}:{m:02d}" for h, m in slots)
+
+    @property
+    def collection_slots(self) -> list[tuple[int, int]]:
+        """Scheduled run times as sorted (hour, minute) pairs."""
+        return parse_times(self.collection_times)
+
+    @property
+    def schedule_label(self) -> str:
+        return f"daily {', '.join(f'{h:02d}:{m:02d}' for h, m in self.collection_slots)} {self.scheduler_timezone}"
 
     @property
     def sqlalchemy_url(self) -> URL | str:

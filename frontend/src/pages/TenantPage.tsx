@@ -165,7 +165,7 @@ export function TenantPage() {
     <>
       <PageHeader
         title="Microsoft 365 tenant"
-        description="Service health and Message center of your own tenant, read through Microsoft Graph with the daily collection run."
+        description="Service health and Message center of your own tenant, read through Microsoft Graph with every collection run."
         actions={
           status.data?.configured ? (
             <>
@@ -308,7 +308,7 @@ export function TenantPage() {
           </div>
           {data && data.items.length === 0 && (
             <EmptyState title="Nothing here">
-              {anyFilter ? 'Try other filters.' : s?.has_data ? 'No entries of this kind.' : 'Collected with the daily run — or start one now.'}
+              {anyFilter ? 'Try other filters.' : s?.has_data ? 'No entries of this kind.' : 'Collected with every scheduled run — or start one now.'}
             </EmptyState>
           )}
           <ul className="grid gap-3">
