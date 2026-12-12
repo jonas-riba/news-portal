@@ -18,6 +18,13 @@ structured identifiers missed.
 
 If deployed versions are known and all of them are outside the affected range / at or above
 the fixed build, there is NO match: the installed versions are not vulnerable.
+
+"Kept current" products (update_window_days, used only while no versions are entered): updates are
+installed within that many days, so a CVE whose fix is older than the window is assumed fixed and does
+not match. A fix released within the window, or no known fix, stays potential. The fix date is the
+CVE's publication date (MSRC publishes CVE and update together; NVD "fixed in" ranges usually ship with
+the advisory). A CVE published long before its fix appeared would be missed; such cases are rare and
+they show up again as soon as versions are entered.
 """
 
 from __future__ import annotations
@@ -44,6 +51,12 @@ class MatchResult:
     confidence: str
     reasons: list[str]
     versions: list[str] = field(default_factory=list)
+
+
+def _fix_known(nvd_hits: list, msrc_hits: list) -> bool:  # noqa: ANN001
+    return any(a.version_end_excluding for a, _ in nvd_hits) or any(
+        a.fixed_build or a.kb_articles for a, _ in msrc_hits
+    )
 
 
 class CompiledProduct:
@@ -99,7 +112,12 @@ def _defender(exposure: DeviceExposure | None, cp: CompiledProduct) -> MatchResu
 
 
 def match_one(
-    v: Vulnerability, cp: CompiledProduct, *, text_cutoff: datetime, exposure: DeviceExposure | None = None
+    v: Vulnerability,
+    cp: CompiledProduct,
+    *,
+    text_cutoff: datetime,
+    exposure: DeviceExposure | None = None,
+    now: datetime | None = None,
 ) -> MatchResult | None:
     defender = _defender(exposure, cp)
     if defender is not None:
@@ -151,6 +169,19 @@ def match_one(
         if p.is_cloud_service and msrc_hits:
             reasons.append("Microsoft cloud service listed as affected (remediated by Microsoft)")
             return MatchResult("confirmed", reasons)
+        window = p.update_window_days
+        if window:
+            if not _fix_known(nvd_hits, msrc_hits):
+                reasons.append(f"kept current (updates within {window} days), but no fixed version is known yet")
+                return MatchResult("potential", reasons)
+            age = ((now or utcnow()) - v.published_at).days if v.published_at else 0
+            if age > window:
+                return None  # the fix is older than the update window → assumed installed
+            reasons.append(
+                f"update released {age} day{'s' if age != 1 else ''} ago — kept current within {window} days; "
+                "check that it is installed"
+            )
+            return MatchResult("potential", reasons)
         reasons.append("no deployed versions entered — add them to the product to confirm or rule out")
         return MatchResult("potential", reasons)
 
@@ -201,7 +232,7 @@ def rematch(
     seen: set[tuple[int, int]] = set()
     for v in db.scalars(vq).yield_per(500):
         for cp in products:
-            r = match_one(v, cp, text_cutoff=cutoff, exposure=exposures.get(v.cve_id))
+            r = match_one(v, cp, text_cutoff=cutoff, exposure=exposures.get(v.cve_id), now=now)
             if r is None:
                 continue
             key = (v.id, cp.product.id)

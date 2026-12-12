@@ -10,6 +10,7 @@ from app.models.system import AppSetting, WorkerHeartbeat
 from app.models.tenant import DeviceExposure, TenantItem
 from app.models.vuln import (
     CollectorState,
+    PatchRollout,
     Product,
     Vulnerability,
     VulnerabilityAffected,
@@ -43,6 +44,7 @@ __all__ = [
     "VulnerabilityAffected",
     "VulnerabilityHistory",
     "VulnerabilityMatch",
+    "PatchRollout",
     "VulnerabilityAssignment",
     "VulnerabilityTriage",
     "WorkerHeartbeat",

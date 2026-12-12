@@ -1,10 +1,11 @@
-import { useQuery } from '@tanstack/react-query'
-import { CalendarDays, ShieldAlert, Skull, Wrench } from 'lucide-react'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { CalendarDays, ListChecks, ShieldAlert, Skull, Wrench } from 'lucide-react'
 import { Link, useSearchParams } from 'react-router'
 import { EmptyState, PageHeader, Select, StatCard } from '@/components/common'
 import { EpssBadge, ExploitBadges, SeverityBadge, TriageBadge } from '@/components/vuln'
 import { Alert, Badge, Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
-import { api, type PatchRelease, type PatchReleaseDetail } from '@/lib/api'
+import { ApiError, api, isAdmin, type PatchRelease, type PatchReleaseDetail, type Rollout } from '@/lib/api'
+import { useAuth } from '@/lib/auth'
 import { formatDateTime } from '@/lib/utils'
 
 /** Handled share of a product's CVEs as a meter with a text label (never colour alone). */
@@ -31,8 +32,44 @@ function Progress({ handled, inProgress, total }: { handled: number; inProgress:
   )
 }
 
+/** One checklist item: the release's update is deployed to this product. */
+function RolloutToggle({ release, productId, productName, rollout, canEdit }: { release: string; productId: number; productName: string; rollout: Rollout | null; canEdit: boolean }) {
+  const qc = useQueryClient()
+  const save = useMutation({
+    mutationFn: (done: boolean) =>
+      api<{ patched: number }>(`/api/patch-tuesday/${encodeURIComponent(release)}/rollouts/${productId}`, { method: 'PUT', json: { done } }),
+    onSuccess: () => {
+      for (const key of ['patch-release', 'patch-releases', 'vulnerabilities', 'dashboard']) void qc.invalidateQueries({ queryKey: [key] })
+    },
+  })
+  const done = save.isPending ? !!save.variables : !!rollout
+  return (
+    <div className="grid min-w-28 gap-0.5">
+      <label className="inline-flex items-center gap-2">
+        <input
+          type="checkbox"
+          className="size-4 accent-primary"
+          checked={done}
+          disabled={!canEdit || save.isPending}
+          onChange={(e) => save.mutate(e.target.checked)}
+          aria-label={`Update rolled out to ${productName}`}
+        />
+        <span className={`whitespace-nowrap ${done ? 'font-medium text-success' : 'text-muted-foreground'}`}>{done ? 'Rolled out' : 'Not yet'}</span>
+      </label>
+      {rollout && !save.isPending && (
+        <span className="text-xs text-muted-foreground">
+          {rollout.done_by ?? 'system'} · {formatDateTime(rollout.done_at)}
+        </span>
+      )}
+      {save.data && save.data.patched > 0 && <span className="text-xs text-success">{save.data.patched} CVEs marked patched</span>}
+      {save.isError && <span className="text-xs text-destructive">{save.error instanceof ApiError ? save.error.message : 'Could not save.'}</span>}
+    </div>
+  )
+}
+
 export function PatchTuesdayPage() {
   const [params, setParams] = useSearchParams()
+  const admin = isAdmin(useAuth().user)
   const releases = useQuery({ queryKey: ['patch-releases'], queryFn: () => api<PatchRelease[]>('/api/patch-tuesday') })
   const selected = params.get('release') ?? releases.data?.[0]?.release ?? null
   const detail = useQuery({
@@ -54,7 +91,7 @@ export function PatchTuesdayPage() {
             <Select aria-label="Release" value={selected ?? ''} onChange={(e) => setParams({ release: e.target.value }, { replace: true })}>
               {releases.data.map((r) => (
                 <option key={r.release} value={r.release}>
-                  {r.release} — {r.relevant} relevant / {r.total} CVEs
+                  {r.release} — {r.relevant} relevant / {r.total} CVEs{r.products > 0 ? ` · ${r.rolled_out}/${r.products} rolled out` : ''}
                 </option>
               ))}
             </Select>
@@ -112,10 +149,17 @@ export function PatchTuesdayPage() {
 
           <Card>
             <CardHeader>
-              <CardTitle>What to deploy, per product</CardTitle>
+              <CardTitle className="flex flex-wrap items-center gap-2">
+                <ListChecks className="size-4" /> Rollout checklist
+                {d.checklist.products > 0 && (
+                  <Badge variant={d.checklist.rolled_out === d.checklist.products ? 'success' : 'outline'}>
+                    {d.checklist.rolled_out} of {d.checklist.products} rolled out
+                  </Badge>
+                )}
+              </CardTitle>
               <CardDescription>
-                KB articles and fixed builds Microsoft lists for the product variants that match your inventory. Deploy them, then mark the CVEs as
-                patched (bulk selection on the Security page).
+                What to deploy per product: the KB articles and fixed builds Microsoft lists for the variants in your inventory. Tick a product once
+                the update is deployed. A CVE is marked patched when every product it affects is rolled out. Unticking does not reopen CVEs.
               </CardDescription>
             </CardHeader>
             <CardContent className="overflow-x-auto">
@@ -125,6 +169,7 @@ export function PatchTuesdayPage() {
                 <table className="w-full text-sm">
                   <thead className="text-left text-xs text-muted-foreground">
                     <tr className="border-b">
+                      <th className="py-2 pr-3 font-medium">Rolled out</th>
                       <th className="py-2 pr-3 font-medium">Product</th>
                       <th className="py-2 pr-3 font-medium">CVEs</th>
                       <th className="py-2 pr-3 font-medium">Highest</th>
@@ -135,6 +180,9 @@ export function PatchTuesdayPage() {
                   <tbody className="divide-y">
                     {d.products.map((p) => (
                       <tr key={p.product_id} className="align-top">
+                        <td className="py-2 pr-3">
+                          <RolloutToggle release={d.release} productId={p.product_id} productName={p.product_name} rollout={p.rollout} canEdit={admin} />
+                        </td>
                         <td className="py-2 pr-3">
                           <Link className="font-medium hover:underline" to={`${securityLink()}&product_id=${p.product_id}`}>
                             {p.product_name}

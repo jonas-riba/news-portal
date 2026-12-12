@@ -1,12 +1,13 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Pencil, Plus, Trash2 } from 'lucide-react'
 import { type FormEvent, useState } from 'react'
+import { useSearchParams } from 'react-router'
 import { CATEGORY_LABELS, PageHeader, RunNowButton, Select, Switch } from '@/components/common'
 import { Button } from '@/components/ui/button'
 import { Alert, Badge, Card } from '@/components/ui/card'
 import { Input, Label } from '@/components/ui/form'
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/overlay'
-import { ApiError, api, isAdmin, type Source } from '@/lib/api'
+import { ApiError, api, isAdmin, type Source, type SourceHealth } from '@/lib/api'
 import { useAuth } from '@/lib/auth'
 import { formatDateTime, relativeTime, safeHref } from '@/lib/utils'
 
@@ -172,6 +173,28 @@ function SourceDialog({ source, open, onOpenChange }: { source: Source | null; o
   )
 }
 
+const PROBLEM: (SourceHealth['state'] | undefined)[] = ['broken', 'quiet']
+const BROKEN_DAYS = 3
+const QUIET_DAYS = 60
+
+/** State of a source in words; broken and quiet say for how long. */
+function HealthBadge({ health }: { health: SourceHealth }) {
+  switch (health?.state) {
+    case 'ok':
+      return <Badge variant="success">ok</Badge>
+    case 'failing':
+      return <Badge variant="destructive">error</Badge>
+    case 'broken':
+      return <Badge variant="destructive">broken · failing for {health.days} days</Badge>
+    case 'quiet':
+      return <Badge variant="warning">quiet · nothing new for {health.days} days</Badge>
+    case 'disabled':
+      return <Badge variant="outline">disabled</Badge>
+    default:
+      return <Badge variant="outline">not collected yet</Badge>
+  }
+}
+
 export function SourcesPage() {
   const admin = isAdmin(useAuth().user)
   const qc = useQueryClient()
@@ -189,6 +212,11 @@ export function SourcesPage() {
     },
   })
 
+  const [params, setParams] = useSearchParams()
+  const onlyProblems = params.get('health') === 'problem'
+  const problems = sources.data?.filter((s) => PROBLEM.includes(s.health?.state)) ?? []
+  // broken and quiet sources first, so they are not buried in the alphabetical list
+  const shown = onlyProblems ? problems : sources.data && [...problems, ...sources.data.filter((s) => !problems.includes(s))]
   return (
     <>
       <PageHeader
@@ -206,8 +234,17 @@ export function SourcesPage() {
         }
       />
       {sources.isError && <Alert>Could not load sources: {(sources.error as Error).message}</Alert>}
+      {(problems.length > 0 || onlyProblems) && (
+        <div className="flex flex-wrap items-center gap-2 text-sm">
+          <Button size="sm" variant={onlyProblems ? 'default' : 'outline'} aria-pressed={onlyProblems} onClick={() => setParams(onlyProblems ? {} : { health: 'problem' }, { replace: true })}>
+            Needs action ({problems.length})
+          </Button>
+          <span className="text-muted-foreground">Broken: failing for {BROKEN_DAYS}+ days · Quiet: nothing new for {QUIET_DAYS}+ days</span>
+        </div>
+      )}
+      {onlyProblems && problems.length === 0 && <p className="text-sm text-muted-foreground">All sources are fine.</p>}
       <div className="grid gap-3">
-        {sources.data?.map((s) => (
+        {shown?.map((s) => (
           <Card key={s.id} className="grid gap-2 p-4">
             <div className="flex flex-wrap items-start gap-3">
               <div className="min-w-0 flex-1">
@@ -216,8 +253,7 @@ export function SourcesPage() {
                   <Badge variant="outline">{KIND_LABEL[s.kind]}</Badge>
                   <Badge variant="outline">{SECTION_LABEL[s.section]}</Badge>
                   {s.fetch_config.only_matching === true && <Badge variant="outline">Microsoft topics only</Badge>}
-                  {!s.enabled && <Badge variant="outline">disabled</Badge>}
-                  {s.last_error ? <Badge variant="destructive">error</Badge> : s.last_success_at ? <Badge variant="success">ok</Badge> : <Badge variant="outline">not collected yet</Badge>}
+                  <HealthBadge health={s.health} />
                 </div>
                 <a href={safeHref(s.url)} target="_blank" rel="noreferrer noopener" className="block truncate text-xs text-muted-foreground hover:underline">
                   {s.url}
@@ -250,6 +286,21 @@ export function SourcesPage() {
               <Alert>
                 {s.last_error} <span className="text-xs opacity-80">({formatDateTime(s.last_error_at)})</span>
               </Alert>
+            )}
+            {PROBLEM.includes(s.health?.state) && s.health.advice && (
+              <div className="flex flex-wrap items-center gap-2 rounded-md border border-warning/40 bg-warning/10 px-3 py-2 text-sm">
+                <span className="min-w-0 flex-1">{s.health.advice}</span>
+                {admin && (
+                  <>
+                    <Button size="sm" variant="outline" onClick={() => setEditing(s)}>
+                      Change URL
+                    </Button>
+                    <Button size="sm" variant="outline" onClick={() => patch.mutate({ id: s.id, body: { enabled: false } })}>
+                      Disable
+                    </Button>
+                  </>
+                )}
+              </div>
             )}
           </Card>
         ))}

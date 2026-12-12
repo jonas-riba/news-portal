@@ -18,6 +18,7 @@ from sqlalchemy.orm import Session
 from app.config import Settings
 from app.models import AppSetting, CollectionRun
 from app.models.base import utcnow
+from app.news.source_health import BROKEN_AFTER_DAYS, problem_sources
 from app.news.text import is_web_url
 from app.notify import channels, weekly
 from app.notify.digest import Digest, build_digest
@@ -144,6 +145,15 @@ def _run_problem(run: CollectionRun | None) -> str | None:
     return f"Collection run #{run.id} {run.status}: {summary}"
 
 
+def sources_problem(db: Session) -> str | None:
+    """Sources failing for days are no hiccup: name them (once a day, like every standing problem)."""
+    broken = problem_sources(db)["broken"]
+    if not broken:
+        return None
+    names = ", ".join(s.name for s in broken[:5]) + (f" and {len(broken) - 5} more" if len(broken) > 5 else "")
+    return f"Sources failing for {BROKEN_AFTER_DAYS}+ days: {names} — the Sources page suggests what to do."
+
+
 def _problem_key(problem: str) -> str:
     """Identity of a problem across runs: the run number changes, the problem does not."""
     return re.sub(r"#\d+", "#", problem)
@@ -167,7 +177,8 @@ def notify_after_run(db: Session, settings: Settings, run: CollectionRun | None 
     since = datetime.fromisoformat(state["window_end"]) if state.get("window_end") else now - timedelta(days=1)
     d = build_digest(db, since, now, cfg, settings.scheduler_timezone)
     today = now.astimezone(ZoneInfo(settings.scheduler_timezone)).date().isoformat()
-    problems = _fresh_problems([p for p in (_run_problem(run), backup_problem(db, settings)) if p], state, today)
+    candidates = (_run_problem(run), backup_problem(db, settings), sources_problem(db))
+    problems = _fresh_problems([p for p in candidates if p], state, today)
     problem = " · ".join(problems) or None
     result: dict[str, Any] = {
         "at": now.isoformat(),

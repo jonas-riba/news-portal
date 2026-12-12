@@ -153,6 +153,13 @@ export interface Source {
   last_item_count: number | null
   article_count: number
   seeded: boolean
+  health: SourceHealth
+}
+
+export interface SourceHealth {
+  state: 'ok' | 'failing' | 'broken' | 'quiet' | 'pending' | 'disabled'
+  days: number | null
+  advice: string | null
 }
 
 export type RunStatus = 'queued' | 'running' | 'succeeded' | 'partial' | 'failed' | 'interrupted'
@@ -316,6 +323,8 @@ export interface Product {
   intune_patterns: string[]
   version_devices: Record<string, number>
   versions_synced_at: string | null
+  /** "Kept current": updates installed within this many days; null = off */
+  update_window_days: number | null
 }
 
 export interface VersionHint {
@@ -452,6 +461,14 @@ export interface PatchRelease {
   relevant: number
   exploited: number
   released_at: string | null
+  products: number
+  rolled_out: number
+}
+
+export interface Rollout {
+  done_at: string
+  done_by: string | null
+  note: string
 }
 
 export interface PatchReleaseDetail {
@@ -472,7 +489,9 @@ export interface PatchReleaseDetail {
     confirmed: boolean
     kb_articles: string[]
     fixed_builds: string[]
+    rollout: Rollout | null
   }[]
+  checklist: { products: number; rolled_out: number }
   vulnerabilities: {
     cve_id: string
     title: string

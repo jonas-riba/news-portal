@@ -237,13 +237,13 @@ Work through these once after installation, as administrator, in **Settings** an
 | **Dashboard** | Current risk at a glance: open / exploited / overdue CVEs, new important news, cyberattacks in DACH, tenant incidents, backup and run status |
 | **Microsoft News** | Categorised, deduplicated news; importance, read/unread, bookmarks, "mark all read", AI summaries if enabled |
 | **Security & Vulnerabilities** | CVEs matched to your products: *Priority* view by default (exploited, KEV, critical or EPSS ≥ 10 %) or *All matches*; filters (severity, exploited, EPSS, deadline, product, triage, owner, *My items*, on my devices); detail with history; triage and owner / ticket (single and bulk) |
-| **Patch Tuesday** | Per Microsoft monthly release: affected products, KBs, fixed builds, progress |
+| **Patch Tuesday** | Per Microsoft monthly release: affected products, KBs, fixed builds, progress, and a **rollout checklist**: tick a product once the update is deployed; a CVE is marked patched when all its affected products are ticked |
 | **Cyberattacks** | Breaches, ransomware claims (unverified) and incident reports, filter for CH/DE/AT. The same attack reported by several sources is shown once, with *Also reported by* |
 | **Microsoft 365 Tenant** | Service health incidents and Message center posts of your tenant. The menu item (and the *On my devices* filter) only appears when a tenant is connected |
 | **Trends** | Open / overdue / exploited over time; new vs closed and cyberattacks per week or month |
 | **Weekly Report** | Printable management summary for any period; *Print / save as PDF* |
-| **Monitored Products** | The inventory the matching is based on (admins edit). The card *Make the numbers exact* lists products whose matches stay "potential" because no version is entered |
-| **Sources** | Collection sources and their health (admins edit) |
+| **Monitored Products** | The inventory the matching is based on (admins edit). The card *Make the numbers exact* lists products whose matches stay "potential" because no version is entered; there you enter versions or mark a product **Kept current** |
+| **Sources** | Collection sources and their health (admins edit). *Broken* (failing for 3+ days) and *quiet* (nothing new for 60+ days) sources come with advice and *Change URL* / *Disable* buttons; *Needs action* shows only those |
 | **Collection History** | Every run with its steps, counts and errors; *Run now* starts a manual run |
 | **Settings** | Account, schedule, notifications, due dates, retention, tenant, AI, backups, database, worker |
 
@@ -260,6 +260,9 @@ uses the light theme.
   - open tenant incidents and Message center posts with an action due within 14 days (when the tenant is
     connected);
   - a failed or overdue collection run, failing sources, a stale backup;
+  - sources failing for three days or more (warning), and sources with nothing new for 60 days;
+  - the latest Patch Tuesday release when it is more than seven days old and not yet rolled out to every
+    affected product;
   - important news you have not read (last 30 days);
   - open CVEs assigned to you (owner = your user or display name);
   - for admins: potential matches on products without deployed versions (entering versions turns them
@@ -304,6 +307,21 @@ What the time frame applies to on each page:
 Trends history only exists from the first collection run after the M14 update: earlier daily values cannot be
 reconstructed.
 
+### Kept current products
+
+Entering versions is the most exact way to rule out fixed CVEs, but versions change every month. For a
+product that updates itself (Chrome, Edge, Microsoft 365 Apps) or that you patch on a schedule, open it
+under *Monitored Products* and switch on **Kept current** with the number of days within which updates are
+installed (default 30; the *Kept current* button on the card sets 30).
+
+- A CVE whose update is older than that no longer matches the product.
+- A newer one stays *potential* ("update released 5 days ago — check that it is installed").
+- A CVE without a known fix stays *potential*.
+- Entered versions take precedence over this setting.
+
+The update date is the CVE's publication date. For a CVE that was published long before its fix (rare),
+the portal assumes the fix too early. Enter versions for products where that matters.
+
 ### Saved views
 
 On News, Security, Cyberattacks and Tenant:
@@ -328,6 +346,7 @@ On News, Security, Cyberattacks and Tenant:
   8. The snapshot for Trends (one per day; the day's last run counts).
   9. Notifications: a digest is sent only when something is new or a problem needs attention. A problem
      that persists (a failing source, an old backup) is reported once a day, not after every run.
+     Sources failing for three days or more are named in it.
 - **Failures**: each step is isolated, so one failing source does not stop the rest. The run is marked
   *partial*, and failures appear in Collection History and in the digest.
 
@@ -374,7 +393,7 @@ Run the backup daily from cron after the collection run:
 |---|---|
 | Page does not load | `docker compose ps`; `docker compose logs --tail 100 web` |
 | No new data | Collection History (last run, failed steps); Settings → Worker must be **Online**; `docker compose logs --tail 200 worker` |
-| A source keeps failing | Sources page shows the last error; temporary outages heal on the next run |
+| A source keeps failing | Sources page: after three days it is marked *broken* with advice based on the error (moved, blocked, gone); temporary outages heal on the next run |
 | NVD slow / rate-limited | Set `NVD_API_KEY` |
 | No Teams / email messages | Settings → Notifications: channel *configured*? *Send test message*; the card shows the last result per channel |
 | "Backup overdue" on the dashboard | cron job and `backup.log` |

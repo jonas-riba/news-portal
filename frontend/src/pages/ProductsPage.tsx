@@ -2,6 +2,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Cloud, MonitorSmartphone, Pencil, Plus, Trash2 } from 'lucide-react'
 import { type FormEvent, useState } from 'react'
 import { Link } from 'react-router'
+import { useAttention } from '@/components/Attention'
 import { PageHeader, Switch } from '@/components/common'
 import { ConfidenceBadge } from '@/components/vuln'
 import { Button } from '@/components/ui/button'
@@ -30,6 +31,8 @@ interface Form {
   notes: string
   intune: boolean
   intunePatterns: string
+  keptCurrent: boolean
+  windowDays: string
 }
 
 const toForm = (p: Product | null): Form => ({
@@ -43,6 +46,8 @@ const toForm = (p: Product | null): Form => ({
   notes: p?.notes ?? '',
   intune: p?.version_source === 'intune',
   intunePatterns: p?.intune_patterns.join('\n') ?? '',
+  keptCurrent: p?.update_window_days != null,
+  windowDays: String(p?.update_window_days ?? DEFAULT_WINDOW),
 })
 
 function Area({ id, label, help, value, onChange }: { id: string; label: string; help: string; value: string; onChange: (v: string) => void }) {
@@ -131,6 +136,7 @@ function ProductDialog({ product, onClose }: { product: Product | null; onClose:
         notes: f.notes,
         version_source: f.intune ? 'intune' : 'manual',
         intune_patterns: lines(f.intunePatterns),
+        update_window_days: f.keptCurrent ? Math.min(365, Math.max(1, Number(f.windowDays) || DEFAULT_WINDOW)) : null,
       }
       return product ? api<Product>(`/api/products/${product.id}`, { method: 'PATCH', json: body }) : api<Product>('/api/products', { json: body })
     },
@@ -143,6 +149,7 @@ function ProductDialog({ product, onClose }: { product: Product | null; onClose:
     onError: (e) => setError(e instanceof ApiError ? e.message : 'Could not save the product.'),
   })
   const set = (k: keyof Form) => (v: string) => setF({ ...f, [k]: v })
+  const tenantOn = useAttention().data?.tenant_configured ?? false
 
   return (
     <Dialog open onOpenChange={(o) => !o && onClose()}>
@@ -170,6 +177,7 @@ function ProductDialog({ product, onClose }: { product: Product | null; onClose:
               <Input id="p-vendor" value={f.vendor} onChange={(e) => set('vendor')(e.target.value)} />
             </div>
           </div>
+          {(tenantOn || f.intune) && (
           <label className="flex items-start gap-2 text-sm">
             <Switch label="Take deployed versions from Intune" checked={f.intune} onChange={(v) => setF({ ...f, intune: v })} />
             <span>
@@ -179,12 +187,32 @@ function ProductDialog({ product, onClose }: { product: Product | null; onClose:
               </span>
             </span>
           </label>
+          )}
           {f.intune && (
             <Area id="p-intune" label="Intune patterns" value={f.intunePatterns} onChange={set('intunePatterns')}
               help="One per line. os:Windows reads OS builds of managed devices (limited to this product's release lines); anything else is an app name pattern from Intune's discovered apps, e.g. Google Chrome or 7-Zip*." />
           )}
           <Area id="p-versions" label={f.intune ? 'Deployed versions / builds (from Intune)' : 'Deployed versions / builds'} value={f.versions} onChange={set('versions')}
             help="One per line, e.g. 10.0.26100.4652 or 131.0.6778.86. With versions, matches can be confirmed — or ruled out when you are patched." />
+          <div className="grid gap-2 rounded-md border p-3">
+            <label className="flex items-start gap-2 text-sm">
+              <Switch label="Kept current" checked={f.keptCurrent} onChange={(v) => setF({ ...f, keptCurrent: v })} />
+              <span>
+                Kept current (auto-update or regular patching)
+                <span className="block text-xs text-muted-foreground">
+                  Without versions: vulnerabilities whose update is older than the window count as installed and no longer match. Newer
+                  ones stay <em>potential</em> until the window has passed. Entered versions take precedence.
+                </span>
+              </span>
+            </label>
+            {f.keptCurrent && (
+              <div className="flex items-center gap-2 pl-11 text-sm">
+                <Label htmlFor="p-window">Updates installed within</Label>
+                <Input id="p-window" type="number" min={1} max={365} className="w-20" value={f.windowDays} onChange={(e) => set('windowDays')(e.target.value)} />
+                <span>days</span>
+              </div>
+            )}
+          </div>
           {product && !f.intune && <VersionSuggestions productId={product.id} onUse={(v) => setF((cur) => ({ ...cur, versions: withVersion(cur.versions, v) }))} />}
           <Area id="p-cpe" label="CPE identifiers (NVD)" value={f.cpe} onChange={set('cpe')}
             help="cpe:2.3:<a|o>:<vendor>:<product>, one per line. Exact names are queried at NVD; a trailing * only widens matching." />
@@ -212,8 +240,19 @@ function ProductDialog({ product, onClose }: { product: Product | null; onClose:
 /** Products without deployed versions keep every match "potential" — the main source of large counts.
  *  This card lists them, biggest effect first, with a direct way to enter the versions. */
 function VersionsCard({ products, admin, onEdit }: { products: Product[]; admin: boolean; onEdit: (p: Product) => void }) {
+  const qc = useQueryClient()
+  const keep = useMutation({
+    mutationFn: (p: Product) => api<Product>(`/api/products/${p.id}`, { method: 'PATCH', json: { update_window_days: DEFAULT_WINDOW } }),
+    onSuccess: () => {
+      void qc.invalidateQueries({ queryKey: ['products'] })
+      void qc.invalidateQueries({ queryKey: ['vulnerabilities'] })
+      void qc.invalidateQueries({ queryKey: ['dashboard'] })
+    },
+  })
   const missing = products
-    .filter((p) => p.enabled && !p.is_cloud_service && p.deployed_versions.length === 0 && (p.match_counts.potential ?? 0) > 0)
+    .filter(
+      (p) => p.enabled && !p.is_cloud_service && p.deployed_versions.length === 0 && p.update_window_days == null && (p.match_counts.potential ?? 0) > 0,
+    )
     .sort((a, b) => (b.match_counts.potential ?? 0) - (a.match_counts.potential ?? 0))
   if (!missing.length) return null
   const total = missing.reduce((n, p) => n + (p.match_counts.potential ?? 0), 0)
@@ -225,7 +264,15 @@ function VersionsCard({ products, admin, onEdit }: { products: Product[]; admin:
           {nf.format(total)} matches are only <em>potential</em>, because these products have no deployed version. With your
           version (e.g. the Windows build from <code>winver</code>), vulnerabilities already fixed in it disappear and the rest
           become <em>confirmed</em>. The edit dialog suggests the current fixed builds.
+          {admin && (
+            <>
+              {' '}
+              For products that update themselves (Chrome, Edge, Microsoft 365 Apps) or that you patch every month,{' '}
+              <strong>Kept current</strong> is enough: updates older than {DEFAULT_WINDOW} days count as installed.
+            </>
+          )}
         </p>
+        {keep.isError && <Alert>{keep.error instanceof ApiError ? keep.error.message : 'Could not save.'}</Alert>}
       </div>
       <ul className="grid gap-1.5 sm:grid-cols-2">
         {missing.map((p) => (
@@ -235,9 +282,14 @@ function VersionsCard({ products, admin, onEdit }: { products: Product[]; admin:
               {nf.format(p.match_counts.potential ?? 0)} potential
             </Link>
             {admin && (
-              <Button size="sm" variant="outline" onClick={() => onEdit(p)}>
-                Enter versions
-              </Button>
+              <>
+                <Button size="sm" variant="outline" disabled={keep.isPending} onClick={() => keep.mutate(p)} title={`Updates installed within ${DEFAULT_WINDOW} days`}>
+                  {keep.isPending && keep.variables?.id === p.id ? 'Saving…' : 'Kept current'}
+                </Button>
+                <Button size="sm" variant="outline" onClick={() => onEdit(p)}>
+                  Enter versions
+                </Button>
+              </>
             )}
           </li>
         ))}
@@ -247,6 +299,7 @@ function VersionsCard({ products, admin, onEdit }: { products: Product[]; admin:
 }
 
 const nf = new Intl.NumberFormat('de-CH')
+const DEFAULT_WINDOW = 30
 
 export function ProductsPage() {
   const { user } = useAuth()
@@ -338,6 +391,8 @@ export function ProductsPage() {
                   </span>
                 ) : p.version_source === 'intune' ? (
                   'none reported by Intune yet'
+                ) : p.update_window_days != null ? (
+                  <span className="text-foreground">kept current — updates within {p.update_window_days} days</span>
                 ) : (
                   'not entered — matches stay “potential”'
                 )}

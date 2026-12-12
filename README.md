@@ -20,7 +20,8 @@ repository.
 > with a scheduled weekly summary, per-user **saved views** and optional **AI summaries** of important news
 > ([`docs/ai-summaries.md`](docs/ai-summaries.md)), with a time-frame filter (presets or custom range) on all
 > list pages, Trends and the report, a **priority view**, **owner and ticket** per CVE, cyberattack
-> duplicates merged across sources and an outside **health check** (`scripts/healthcheck.sh`). See [`docs/implementation-plan.md`](docs/implementation-plan.md) for what is still open.
+> duplicates merged across sources, an outside **health check** (`scripts/healthcheck.sh`), *kept current*
+> products, a Patch Tuesday **rollout checklist** and source health with advice. See [`docs/implementation-plan.md`](docs/implementation-plan.md) for what is still open.
 
 **Start here:** [`docs/setup-guide.md`](docs/setup-guide.md) — the complete setup and operations guide
 (installation, every configuration variable, first steps, daily use, updates, backups, troubleshooting).

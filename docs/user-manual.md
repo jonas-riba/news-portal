@@ -57,7 +57,9 @@ opens in the **Priority** view: exploited, in CISA KEV, critical, or EPSS of 10 
 
 **Fewer potential matches:** on *Monitored Products*, the card *Make the numbers exact* lists the products
 that cause most potential matches. Enter the versions you run (*Enter versions*). The next matching then
-shows only the CVEs that affect those versions, as *confirmed*.
+shows only the CVEs that affect those versions, as *confirmed*. For products that update themselves or are
+patched every month, *Kept current* is enough: CVEs whose update is older than 30 days are treated as
+installed.
 
 **Assess a vulnerability:** open it and set *Your assessment*:
 
@@ -94,7 +96,7 @@ ticket or chat.
 | Page | Use it for |
 |---|---|
 | **Microsoft News** | New articles, tagged by product and rated by importance. *Mark all shown as read* clears the list; bookmark what you want to keep |
-| **Patch Tuesday** | One Microsoft monthly release: affected products, KB numbers, how many are already patched |
+| **Patch Tuesday** | One Microsoft monthly release: affected products and KB numbers. **Rollout checklist**: an administrator ticks a product once the update is deployed; its CVEs are then marked patched (a CVE that affects several products once all are ticked). A reminder appears in *Needs attention* if the release is still incomplete after a week |
 | **Cyberattacks** | Data breaches, ransomware claims and attack reports. *DACH only* shows Switzerland, Germany and Austria. Ransomware entries are **claims by criminals, not confirmed**. One attack reported by several sources appears once; *Also reported by* links the other reports |
 | **Microsoft 365 Tenant** | Service incidents and Message center posts for your own tenant (only shown when a tenant is connected) |
 | **Trends** | Is the open risk going down? New vs closed per week or month |
@@ -117,4 +119,5 @@ ticket or chat.
 | *The last collection run failed* in Needs attention | The last scheduled run had a problem. An administrator checks *Collection History* |
 | A CVE for a product you do not use | An administrator removes the product or corrects its versions under *Monitored Products*, or you mark the CVE *Not affected* |
 | A CVE marked *potential* although you are on the latest version | An administrator enters your deployed version under *Monitored Products*. Matches then become exact |
-| The same attack twice | Two newsrooms reported it; each entry links to its own source |
+| The same attack twice | The reports name the organisation too differently (or are more than a week apart) to be recognised as one; each entry links to its own source |
+| A source marked *broken* or *quiet* | It has failed for days, or delivered nothing new for two months. The Sources page says what to do (new address or disable) |

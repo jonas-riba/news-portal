@@ -30,7 +30,9 @@ from app.models import (
 )
 from app.models.base import utcnow
 from app.models.identity import ROLE_ADMIN
+from app.news.source_health import BROKEN_AFTER_DAYS, QUIET_DAYS, problem_sources
 from app.services.maintenance import backup_status
+from app.vulns.rollouts import pending_rollout
 from app.vulns.sla import due_date_expr, load_policy
 from app.vulns.triage import HANDLED
 
@@ -150,6 +152,7 @@ def attention(db: Session, settings: Settings, user_id: int, now: datetime | Non
                 Product.enabled.is_(True),
                 Product.is_cloud_service.is_(False),
                 func.cardinality(Product.deployed_versions) == 0,
+                Product.update_window_days.is_(None),
                 VulnerabilityMatch.confidence == "potential",
             )
             .group_by(Product.id)
@@ -162,7 +165,7 @@ def attention(db: Session, settings: Settings, user_id: int, now: datetime | Non
                     "versions",
                     "info",
                     f"{swiss} potential matches on {_n(len(rows), 'product', 'products')} without versions",
-                    "Enter the versions you run to rule out what is already fixed and confirm the rest.",
+                    "Enter the versions you run, or mark auto-updated products as kept current.",
                     len(rows),
                     "/products",
                 )
@@ -242,21 +245,59 @@ def attention(db: Session, settings: Settings, user_id: int, now: datetime | Non
                 "/collection",
             )
         )
+    bad = problem_sources(db, now)
+    if bad["broken"]:
+        names = ", ".join(x.name for x in bad["broken"][:3]) + (" …" if len(bad["broken"]) > 3 else "")
+        items.append(
+            _item(
+                "sources-broken",
+                "warning",
+                f"{_n(len(bad['broken']), 'source', 'sources')} failing for {BROKEN_AFTER_DAYS}+ days",
+                f"{names} — probably moved or gone; the Sources page suggests what to do.",
+                len(bad["broken"]),
+                "/sources?health=problem",
+            )
+        )
     failing = (
         db.scalar(
             select(func.count()).select_from(Source).where(Source.enabled.is_(True), Source.last_error.is_not(None))
         )
         or 0
-    )
-    if failing:
+    ) - len(bad["broken"])
+    if failing > 0:
         items.append(
             _item(
                 "sources",
                 "info",
                 f"{_n(failing, 'source', 'sources')} could not be collected",
-                "Often temporary; if it persists, check or disable the source.",
+                "Usually temporary; it is retried on the next run.",
                 failing,
                 "/sources",
+            )
+        )
+    if bad["quiet"]:
+        items.append(
+            _item(
+                "sources-quiet",
+                "info",
+                f"{_n(len(bad['quiet']), 'source', 'sources')} with nothing new for {QUIET_DAYS}+ days",
+                "The feed may be abandoned or moved.",
+                len(bad["quiet"]),
+                "/sources?health=problem",
+            )
+        )
+    pending = pending_rollout(db, now)
+    if pending:
+        missing = pending["missing"]
+        items.append(
+            _item(
+                "rollout",
+                "warning",
+                f"Patch Tuesday {pending['release']}: {missing} of {_n(pending['products'], 'product', 'products')}"
+                " not rolled out",
+                "Tick off each product on the Patch Tuesday page once the update is deployed.",
+                missing,
+                f"/patch-tuesday?release={pending['release']}",
             )
         )
     backup = backup_status(db, settings, now)

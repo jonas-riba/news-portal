@@ -272,6 +272,22 @@ but offers no feed or public API (client-rendered app); it is not scraped.
 - **Code splitting**: every page except the Dashboard and Login loads on demand (`React.lazy`).
 - The Tenant menu item and the *On my devices* filter are hidden while no tenant is configured.
 
+### D22 — Kept current, rollout checklist, source health
+- **Kept current** (`products.update_window_days`, `app/vulns/matching.py`): only used while a product
+  has no deployed versions. A structured hit whose fix is known (NVD `versionEndExcluding`, MSRC fixed
+  build / KB) and older than the window does not match; newer fixes and CVEs without a fix stay
+  potential. The fix date is the CVE's publication date, a deliberate approximation. Matching is fully
+  recomputed every run, so CVEs age out of the window by themselves.
+- **Rollout checklist** (`patch_rollouts`, `app/vulns/rollouts.py`): one row per (release, product)
+  that is rolled out. Ticking marks a release CVE *patched* (triage, with history) once all of its
+  affected products are ticked; handled decisions are kept, unticking never reopens. The reminder
+  checks the latest month (MSRC can publish two documents per month, "2026-Dec" and "Dec-2026") after
+  seven days.
+- **Source health** (`app/news/source_health.py`): computed, not stored, from `last_error`,
+  `last_success_at` and the newest collected item: failing < 3 days, broken ≥ 3 days (advice derived
+  from the error text), quiet = no new item for 60 days. Broken sources are a warning in *Needs
+  attention* and a once-a-day digest problem.
+
 ## 3. Module layout (backend)
 
 ```
@@ -328,6 +344,7 @@ Tables marked **M1** are created in milestone 1; the others are designed now and
 | --- | --- | --- |
 | `vulnerability_triage` | vulnerability_id (pk), status (in_progress/patched/not_affected/risk_accepted), note, snapshot (jsonb), updated_by → users, updated_at | no row = open |
 | `vulnerability_assignments` | vulnerability_id (pk), owner, ticket, updated_by → users, updated_at | index on lower(owner); no row = unassigned |
+| `patch_rollouts` | id, release, product_id → products, done_at, done_by → users, note | unique (release, product_id); row = rolled out |
 
 ### Collection (M7)
 | Table | Key columns | Notes |

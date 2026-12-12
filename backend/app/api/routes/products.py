@@ -32,6 +32,8 @@ class ProductIn(BaseModel):
     notes: str = Field(default="", max_length=2000)
     version_source: Literal["manual", "intune"] = "manual"
     intune_patterns: list[str] = []
+    # "Kept current": updates installed within N days (None = off), see app/vulns/matching.py.
+    update_window_days: int | None = Field(default=None, ge=1, le=365)
 
 
 class ProductPatch(BaseModel):
@@ -46,6 +48,7 @@ class ProductPatch(BaseModel):
     notes: str | None = Field(default=None, max_length=2000)
     version_source: Literal["manual", "intune"] | None = None
     intune_patterns: list[str] | None = None
+    update_window_days: int | None = Field(default=None, ge=1, le=365)
 
 
 class ProductOut(ProductIn):
@@ -86,6 +89,7 @@ def _out(p: Product, counts: dict[int, dict[str, int]]) -> ProductOut:
         notes=p.notes or "",
         version_source=p.version_source,
         intune_patterns=list(p.intune_patterns or []),
+        update_window_days=p.update_window_days,
         version_devices=dict(p.version_devices or {}),
         versions_synced_at=p.versions_synced_at,
         seeded=p.seeded,

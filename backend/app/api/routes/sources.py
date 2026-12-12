@@ -12,6 +12,7 @@ from sqlalchemy.exc import IntegrityError
 
 from app.api.deps import CurrentUser, DbDep
 from app.models import Article, Source
+from app.news.source_health import newest_items, source_health
 from app.news.sources import validate_source
 
 router = APIRouter(prefix="/api/sources", tags=["sources"])
@@ -33,6 +34,8 @@ class SourceOut(BaseModel):
     last_item_count: int | None
     article_count: int
     seeded: bool
+    # ok / failing / broken / quiet / pending / disabled, see app/news/source_health.py
+    health: dict[str, Any] = {}
 
 
 class SourceIn(BaseModel):
@@ -54,7 +57,7 @@ class SourcePatch(BaseModel):
     fetch_config: dict[str, Any] | None = None
 
 
-def _out(s: Source, count: int) -> SourceOut:
+def _out(s: Source, count: int, newest: datetime | None = None) -> SourceOut:
     return SourceOut(
         id=s.id,
         key=s.key,
@@ -71,6 +74,7 @@ def _out(s: Source, count: int) -> SourceOut:
         last_item_count=s.last_item_count,
         article_count=count,
         seeded=s.seeded,
+        health=source_health(s, newest),
     )
 
 
@@ -81,7 +85,10 @@ def _count(db: DbDep, source_id: int) -> int:
 @router.get("", response_model=list[SourceOut])
 def list_sources(_: CurrentUser, db: DbDep) -> list[SourceOut]:
     counts = dict(db.execute(select(Article.source_id, func.count()).group_by(Article.source_id)).all())
-    return [_out(s, counts.get(s.id, 0)) for s in db.scalars(select(Source).order_by(Source.name)).all()]
+    newest = newest_items(db)
+    return [
+        _out(s, counts.get(s.id, 0), newest.get(s.id)) for s in db.scalars(select(Source).order_by(Source.name)).all()
+    ]
 
 
 @router.post("", response_model=SourceOut, status_code=status.HTTP_201_CREATED)
@@ -120,7 +127,7 @@ def update_source(source_id: int, body: SourcePatch, _: CurrentUser, db: DbDep) 
     for k, v in data.items():
         setattr(s, k, v)
     db.commit()
-    return _out(s, _count(db, s.id))
+    return _out(s, _count(db, s.id), newest_items(db).get(s.id))
 
 
 @router.delete("/{source_id}", status_code=status.HTTP_204_NO_CONTENT)

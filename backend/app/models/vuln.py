@@ -5,7 +5,20 @@ from __future__ import annotations
 from datetime import date, datetime
 from typing import Any
 
-from sqlalchemy import Boolean, Date, DateTime, Float, ForeignKey, Index, String, Text, func, text
+from sqlalchemy import (
+    Boolean,
+    Date,
+    DateTime,
+    Float,
+    ForeignKey,
+    Index,
+    Integer,
+    String,
+    Text,
+    UniqueConstraint,
+    func,
+    text,
+)
 from sqlalchemy.dialects.postgresql import ARRAY, JSONB
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
@@ -106,6 +119,9 @@ class Product(Base):
     # Versions/builds in use, e.g. "10.0.26100.4652" or "131.0.6778.86". Empty = unknown.
     deployed_versions: Mapped[list[str]] = mapped_column(ARRAY(String(64)), default=list, server_default="{}")
     is_cloud_service: Mapped[bool] = mapped_column(Boolean, default=False, server_default=text("false"))
+    # "Kept current": updates are installed within this many days (auto-update, monthly patching). Without
+    # deployed versions, CVEs whose fix is older than that no longer match. None = off.
+    update_window_days: Mapped[int | None] = mapped_column(Integer)
     # "manual" or "intune": deployed_versions are replaced by the versions Intune reports on every run.
     version_source: Mapped[str] = mapped_column(String(16), default="manual", server_default="manual")
     # Intune mapping: "os:Windows" (device OS builds) or glob patterns on detected app names ("Google Chrome").
@@ -186,3 +202,18 @@ class VulnerabilityAssignment(Base):
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
     __table_args__ = (Index("ix_vulnerability_assignments_owner_lower", func.lower(owner)),)
+
+
+class PatchRollout(Base):
+    """Patch Tuesday checklist: the update of one release was rolled out to one product."""
+
+    __tablename__ = "patch_rollouts"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    release: Mapped[str] = mapped_column(String(16), index=True)
+    product_id: Mapped[int] = mapped_column(ForeignKey("products.id", ondelete="CASCADE"))
+    done_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    done_by: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"))
+    note: Mapped[str] = mapped_column(String(300), default="", server_default="")
+
+    __table_args__ = (UniqueConstraint("release", "product_id", name="uq_patch_rollouts_release_product"),)
