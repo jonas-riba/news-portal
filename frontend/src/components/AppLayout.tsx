@@ -70,6 +70,13 @@ export const NAV_GROUPS: { label: string; items: { to: string; label: string; ic
 ]
 export const NAV = NAV_GROUPS.flatMap((g) => g.items)
 
+/** The tenant page only appears once a Microsoft 365 tenant is connected (MS_* settings). */
+function useVisibleNav() {
+  const tenantOn = useAttention().data?.tenant_configured ?? false
+  const groups = NAV_GROUPS.map((g) => ({ ...g, items: g.items.filter((i) => tenantOn || i.to !== '/tenant') }))
+  return { groups, pages: groups.flatMap((g) => g.items) }
+}
+
 const BADGE_HINT: Record<BadgeKey, string> = {
   security: 'exploited or overdue vulnerabilities to handle',
   tenant: 'active Microsoft 365 service incidents',
@@ -78,9 +85,10 @@ const BADGE_HINT: Record<BadgeKey, string> = {
 
 function NavItems({ onNavigate }: { onNavigate?: () => void }) {
   const badges = useAttention().data?.badges
+  const { groups } = useVisibleNav()
   return (
     <nav className="grid gap-4" aria-label="Main navigation">
-      {NAV_GROUPS.map((g) => (
+      {groups.map((g) => (
         <div key={g.label} className="grid gap-0.5">
           <div className="px-3 pb-1 text-[11px] font-medium tracking-wide text-muted-foreground/80 uppercase">{g.label}</div>
           {g.items.map((item) => {
@@ -188,6 +196,7 @@ function AccountMenu() {
 export function AppLayout({ children }: { children: ReactNode }) {
   const [open, setOpen] = useState(false)
   const [searchOpen, setSearchOpen] = useState(false)
+  const { pages } = useVisibleNav()
   const location = useLocation()
   useEffect(() => setOpen(false), [location.pathname])
   useEffect(() => {
@@ -254,7 +263,7 @@ export function AppLayout({ children }: { children: ReactNode }) {
         </div>
       )}
 
-      <SearchPalette open={searchOpen} onOpenChange={setSearchOpen} pages={NAV} />
+      <SearchPalette open={searchOpen} onOpenChange={setSearchOpen} pages={pages} />
       <main className="min-w-0">
         <div className="mx-auto grid max-w-6xl gap-6 px-4 py-6 lg:px-8 lg:py-8">{children}</div>
       </main>

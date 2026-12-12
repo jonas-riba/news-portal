@@ -8,16 +8,17 @@ from zoneinfo import ZoneInfo
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Response, status
 from pydantic import BaseModel, Field
-from sqlalchemy import Select, case, exists, func, or_, select
+from sqlalchemy import Select, case, exists, false, func, or_, select
 from sqlalchemy.orm import selectinload
 
 from app.api.csvexport import EXPORT_LIMIT, csv_response
-from app.api.deps import CurrentUser, DbDep, SettingsDep
+from app.api.deps import CurrentUser, DbDep, SettingsDep, get_current_user
 from app.models import (
     DeviceExposure,
     Product,
     User,
     Vulnerability,
+    VulnerabilityAssignment,
     VulnerabilityHistory,
     VulnerabilityMatch,
     VulnerabilityTriage,
@@ -53,6 +54,13 @@ class TriageOut(BaseModel):
     updated_by: str | None
 
 
+class AssignmentOut(BaseModel):
+    owner: str
+    ticket: str
+    updated_at: datetime
+    updated_by: str | None
+
+
 class VulnOut(BaseModel):
     cve_id: str
     title: str
@@ -82,6 +90,7 @@ class VulnOut(BaseModel):
     best_confidence: str | None
     links: dict[str, str]
     triage: TriageOut | None = None
+    assignment: AssignmentOut | None = None
 
 
 class VulnPage(BaseModel):
@@ -115,6 +124,20 @@ def _triage_map(db, ids: list[int]) -> tuple[dict[int, VulnerabilityTriage], dic
     return {t.vulnerability_id: t for t in rows}, users
 
 
+def _assignment_map(db, ids: list[int]) -> dict[int, AssignmentOut]:  # noqa: ANN001
+    if not ids:
+        return {}
+    rows = db.scalars(select(VulnerabilityAssignment).where(VulnerabilityAssignment.vulnerability_id.in_(ids))).all()
+    user_ids = {a.updated_by for a in rows if a.updated_by}
+    users = dict(db.execute(select(User.id, User.username).where(User.id.in_(user_ids))).all()) if user_ids else {}
+    return {
+        a.vulnerability_id: AssignmentOut(
+            owner=a.owner, ticket=a.ticket, updated_at=a.updated_at, updated_by=users.get(a.updated_by or 0)
+        )
+        for a in rows
+    }
+
+
 def _exposure_map(db, cve_ids: list[str]) -> dict[str, DeviceExposure]:  # noqa: ANN001
     if not cve_ids:
         return {}
@@ -128,6 +151,7 @@ def _out(
     triage: TriageOut | None = None,
     due: date | None = None,
     devices: int | None = None,
+    assignment: AssignmentOut | None = None,
 ) -> VulnOut:
     ms = sorted(matches, key=lambda m: (-CONFIDENCE_RANK.get(m.confidence, 0), m.product.name))
     return VulnOut(
@@ -168,7 +192,24 @@ def _out(
         best_confidence=ms[0].confidence if ms else None,
         links=links(v),
         triage=triage,
+        assignment=assignment,
     )
+
+
+def priority_condition():
+    """ "Priority" view: what to look at first while most matches are only *potential* — actively exploited
+    (incl. CISA KEV), critical, or likely to be exploited soon (EPSS ≥ 10 %)."""
+    return or_(
+        Vulnerability.exploited.is_(True),
+        Vulnerability.is_kev.is_(True),
+        Vulnerability.severity == "critical",
+        Vulnerability.epss_score >= HIGH_EPSS,
+    )
+
+
+def my_names(user: User) -> list[str]:
+    """Owner names that mean "me": the user name and the display name."""
+    return [n for n in {user.username, user.display_name or ""} if n]
 
 
 def filtered(
@@ -188,6 +229,8 @@ def filtered(
     due: str | None = None,
     due_expr=None,
     exposed: bool = False,
+    owners: list[str] | None = None,
+    focus: bool = False,
 ) -> Select:
     stmt = select(Vulnerability)
     match_cond = [VulnerabilityMatch.vulnerability_id == Vulnerability.id]
@@ -209,6 +252,15 @@ def filtered(
         stmt = stmt.where(Vulnerability.msrc_release == release)
     if exposed:
         stmt = stmt.where(exists().where(DeviceExposure.cve_id == Vulnerability.cve_id))
+    if owners:
+        stmt = stmt.where(
+            exists().where(
+                VulnerabilityAssignment.vulnerability_id == Vulnerability.id,
+                func.lower(VulnerabilityAssignment.owner).in_([o.strip().lower() for o in owners if o.strip()]),
+            )
+        )
+    if focus:
+        stmt = stmt.where(priority_condition())
     if min_epss:
         stmt = stmt.where(Vulnerability.epss_score >= min_epss)
     if due and due_expr is not None:
@@ -256,6 +308,10 @@ class VulnFilters:
         min_epss: float | None = Query(default=None, ge=0, le=1),
         due: Literal["overdue", "week"] | None = None,
         exposed: bool = False,
+        owner: str | None = Query(default=None, max_length=100),
+        mine: bool = False,
+        focus: Literal["priority", "all"] = "all",
+        user: User = Depends(get_current_user),
         sort: Literal["risk", "newest", "cvss", "epss", "due"] = "risk",
     ) -> None:
         self.due_col = due_date_expr(load_policy(db), settings.scheduler_timezone)
@@ -276,7 +332,11 @@ class VulnFilters:
             due=due,
             due_expr=self.due_col,
             exposed=exposed,
+            owners=([owner] if owner else []) + (my_names(user) if mine else []) or None,
+            focus=focus == "priority",
         )
+        if mine and not my_names(user):
+            self.stmt = self.stmt.where(false())
 
     def order(self) -> tuple:
         newest = func.coalesce(Vulnerability.published_at, Vulnerability.first_seen_at).desc()
@@ -312,9 +372,11 @@ def export_vulnerabilities(db: DbDep, _: CurrentUser, f: VulnFilters = Depends()
         ).all():
             names.setdefault(vid, []).append(name)
     tri, _users = _triage_map(db, ids)
+    owners = _assignment_map(db, ids)
 
     def row(v: Vulnerability, due: date | None) -> list[object]:
         t = tri.get(v.id)
+        a = owners.get(v.id)
         return [
             v.cve_id,
             v.title,
@@ -327,6 +389,8 @@ def export_vulnerabilities(db: DbDep, _: CurrentUser, f: VulnFilters = Depends()
             due.isoformat() if due and (t is None or t.status == "in_progress") else "",
             t.status if t else "open",
             t.note if t else "",
+            a.owner if a else "",
+            a.ticket if a else "",
             ", ".join(names.get(v.id, [])),
             v.msrc_release,
             f"https://nvd.nist.gov/vuln/detail/{v.cve_id}",
@@ -344,11 +408,26 @@ def export_vulnerabilities(db: DbDep, _: CurrentUser, f: VulnFilters = Depends()
         "Due",
         "Status",
         "Note",
+        "Owner",
+        "Ticket",
         "Products",
         "MSRC release",
         "Link",
     ]
     return csv_response("vulnerabilities", header, (row(v, due) for v, due in rows))
+
+
+@router.get("/owners")
+def owners(_: CurrentUser, db: DbDep) -> list[str]:
+    """Owner names in use, most used first — suggestions for the owner field."""
+    rows = db.execute(
+        select(VulnerabilityAssignment.owner, func.count())
+        .where(VulnerabilityAssignment.owner != "")
+        .group_by(VulnerabilityAssignment.owner)
+        .order_by(func.count().desc(), VulnerabilityAssignment.owner)
+        .limit(50)
+    ).all()
+    return [o for o, _ in rows]
 
 
 @router.get("", response_model=VulnPage)
@@ -380,6 +459,7 @@ def list_vulnerabilities(
     for m in matches:
         by_vuln.setdefault(m.vulnerability_id, []).append(m)
     tri, users = _triage_map(db, ids)
+    owners = _assignment_map(db, ids)
     exposure = _exposure_map(db, [v.cve_id for v in vulns])
     items = [
         _out(
@@ -388,6 +468,7 @@ def list_vulnerabilities(
             triage=_triage_out(tri.get(v.id), users),
             due=dues.get(v.id),
             devices=exposure[v.cve_id].devices if v.cve_id in exposure else None,
+            assignment=owners.get(v.id),
         )
         for v in vulns
     ]
@@ -423,6 +504,7 @@ def get_vulnerability(cve_id: str, _: CurrentUser, db: DbDep, settings: Settings
         triage=_triage_out(tri.get(v.id), users),
         due=due,
         devices=exposure.devices if exposure else None,
+        assignment=_assignment_map(db, [v.id]).get(v.id),
     ).model_dump()
     affected = [
         {
@@ -489,6 +571,40 @@ class BulkTriageIn(TriageIn):
     cve_ids: list[str] = Field(min_length=1, max_length=200)
 
 
+class AssignmentIn(BaseModel):
+    owner: str = Field(default="", max_length=100)
+    ticket: str = Field(default="", max_length=300)
+
+
+class BulkAssignmentIn(BaseModel):
+    cve_ids: list[str] = Field(min_length=1, max_length=200)
+    owner: str = Field(default="", max_length=100)
+
+
+def set_assignment(db, v: Vulnerability, owner: str, ticket: str | None, user_id: int | None) -> None:  # noqa: ANN001
+    """Set owner and ticket (ticket None = keep). Empty owner and ticket remove the row. History is kept."""
+    row = db.get(VulnerabilityAssignment, v.id)
+    old_owner, old_ticket = (row.owner, row.ticket) if row else ("", "")
+    owner = " ".join(owner.split())
+    ticket = old_ticket if ticket is None else ticket.strip()
+    if (owner, ticket) == (old_owner, old_ticket):
+        return
+    if not owner and not ticket:
+        if row is not None:
+            db.delete(row)
+    else:
+        if row is None:
+            row = VulnerabilityAssignment(vulnerability_id=v.id)
+            db.add(row)
+        row.owner, row.ticket, row.updated_by, row.updated_at = owner, ticket, user_id, utcnow()
+    changes: dict[str, Any] = {}
+    if owner != old_owner:
+        changes["owner"] = {"old": old_owner or None, "new": owner or None}
+    if ticket != old_ticket:
+        changes["ticket"] = {"old": old_ticket or None, "new": ticket or None}
+    db.add(VulnerabilityHistory(vulnerability_id=v.id, source="assignment", changes=changes))
+
+
 def _by_cve(db, cve_ids: list[str]) -> list[Vulnerability]:
     wanted = {c.strip().upper() for c in cve_ids}
     found = db.scalars(select(Vulnerability).where(Vulnerability.cve_id.in_(wanted))).all()
@@ -513,5 +629,24 @@ def bulk_triage(body: BulkTriageIn, user: CurrentUser, db: DbDep) -> dict[str, i
     vulns = _by_cve(db, body.cve_ids)
     for v in vulns:
         set_triage(db, v, body.status, body.note, user.id)
+    db.commit()
+    return {"updated": len(vulns)}
+
+
+@router.put("/{cve_id}/assignment")
+def update_assignment(cve_id: str, body: AssignmentIn, user: CurrentUser, db: DbDep) -> dict[str, Any]:
+    (v,) = _by_cve(db, [cve_id])
+    set_assignment(db, v, body.owner, body.ticket, user.id)
+    db.commit()
+    out = _assignment_map(db, [v.id]).get(v.id)
+    return {"cve_id": v.cve_id, "assignment": out.model_dump() if out else None}
+
+
+@router.post("/assignment")
+def bulk_assignment(body: BulkAssignmentIn, user: CurrentUser, db: DbDep) -> dict[str, int]:
+    """Give several CVEs the same owner (tickets stay as they are)."""
+    vulns = _by_cve(db, body.cve_ids)
+    for v in vulns:
+        set_assignment(db, v, body.owner, None, user.id)
     db.commit()
     return {"updated": len(vulns)}

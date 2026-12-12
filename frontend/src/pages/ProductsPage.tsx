@@ -209,6 +209,45 @@ function ProductDialog({ product, onClose }: { product: Product | null; onClose:
   )
 }
 
+/** Products without deployed versions keep every match "potential" — the main source of large counts.
+ *  This card lists them, biggest effect first, with a direct way to enter the versions. */
+function VersionsCard({ products, admin, onEdit }: { products: Product[]; admin: boolean; onEdit: (p: Product) => void }) {
+  const missing = products
+    .filter((p) => p.enabled && !p.is_cloud_service && p.deployed_versions.length === 0 && (p.match_counts.potential ?? 0) > 0)
+    .sort((a, b) => (b.match_counts.potential ?? 0) - (a.match_counts.potential ?? 0))
+  if (!missing.length) return null
+  const total = missing.reduce((n, p) => n + (p.match_counts.potential ?? 0), 0)
+  return (
+    <Card className="grid gap-3 border-primary/40 p-4">
+      <div>
+        <h2 className="font-medium">Make the numbers exact: enter the versions you run</h2>
+        <p className="text-sm text-muted-foreground">
+          {nf.format(total)} matches are only <em>potential</em>, because these products have no deployed version. With your
+          version (e.g. the Windows build from <code>winver</code>), vulnerabilities already fixed in it disappear and the rest
+          become <em>confirmed</em>. The edit dialog suggests the current fixed builds.
+        </p>
+      </div>
+      <ul className="grid gap-1.5 sm:grid-cols-2">
+        {missing.map((p) => (
+          <li key={p.id} className="flex items-center gap-2 rounded-md border px-3 py-1.5 text-sm">
+            <span className="min-w-0 flex-1 truncate">{p.name}</span>
+            <Link to={`/security?product_id=${p.id}&confidence=potential&focus=all`} className="text-xs text-muted-foreground hover:underline">
+              {nf.format(p.match_counts.potential ?? 0)} potential
+            </Link>
+            {admin && (
+              <Button size="sm" variant="outline" onClick={() => onEdit(p)}>
+                Enter versions
+              </Button>
+            )}
+          </li>
+        ))}
+      </ul>
+    </Card>
+  )
+}
+
+const nf = new Intl.NumberFormat('de-CH')
+
 export function ProductsPage() {
   const { user } = useAuth()
   const admin = isAdmin(user)
@@ -240,6 +279,7 @@ export function ProductsPage() {
         }
       />
       {products.isError && <Alert>Could not load products: {(products.error as Error).message}</Alert>}
+      {products.data && <VersionsCard products={products.data} admin={admin} onEdit={setEditing} />}
       <div className="grid gap-3 md:grid-cols-2">
         {products.data?.map((p) => (
           <Card key={p.id} className={`grid gap-2 p-4 ${p.enabled ? '' : 'opacity-60'}`}>

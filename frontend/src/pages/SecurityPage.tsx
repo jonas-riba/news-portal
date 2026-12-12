@@ -1,5 +1,5 @@
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { ExternalLink, RefreshCw, Search, X } from 'lucide-react'
+import { ExternalLink, RefreshCw, Search, Ticket, UserRound, X } from 'lucide-react'
 import { type FormEvent, useEffect, useState } from 'react'
 import { Link, useSearchParams } from 'react-router'
 import { EmptyState, PageHeader, Select } from '@/components/common'
@@ -12,13 +12,23 @@ import { Button } from '@/components/ui/button'
 import { Alert, Badge, Card } from '@/components/ui/card'
 import { Input, Label } from '@/components/ui/form'
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/overlay'
-import { ApiError, api, isAdmin, type Product, type TriageStatus, type VulnDetail, type VulnPage } from '@/lib/api'
+import { ApiError, api, type Assignment, isAdmin, type Product, type TriageStatus, type VulnDetail, type VulnPage } from '@/lib/api'
 import { useAuth } from '@/lib/auth'
+import { useAttention } from '@/components/Attention'
 import { cn, formatDateTime, safeHref } from '@/lib/utils'
 
 const PAGE_SIZE = 25
 const TRIAGE_ORDER: TriageStatus[] = ['open', 'in_progress', 'patched', 'not_affected', 'risk_accepted']
 const DEFAULT_TRIAGE: TriageStatus[] = ['open', 'in_progress']
+/** The plain page opens in the priority view. Links that carry filters (from the dashboard, digests, saved
+ *  views made before the view existed) and searches show all matches, as they always did. */
+function effectiveFocus(params: URLSearchParams): 'priority' | 'all' {
+  if (params.get('q')) return 'all'
+  const f = params.get('focus')
+  if (f === 'priority' || f === 'all') return f
+  const filtered = [...params.keys()].some((k) => k !== 'page' && k !== 'cve')
+  return filtered ? 'all' : 'priority'
+}
 
 function useInvalidateVulns() {
   const qc = useQueryClient()
@@ -26,7 +36,89 @@ function useInvalidateVulns() {
     void qc.invalidateQueries({ queryKey: ['vulnerabilities'] })
     void qc.invalidateQueries({ queryKey: ['vulnerability'] })
     void qc.invalidateQueries({ queryKey: ['dashboard'] })
+    void qc.invalidateQueries({ queryKey: ['vuln-owners'] })
   }
+}
+
+/** Owner names already in use, offered as suggestions (one shared <datalist>). */
+function OwnerSuggestions() {
+  const q = useQuery({ queryKey: ['vuln-owners'], queryFn: () => api<string[]>('/api/vulnerabilities/owners'), staleTime: 60_000 })
+  return (
+    <datalist id="vuln-owner-names">
+      {q.data?.map((o) => (
+        <option key={o} value={o} />
+      ))}
+    </datalist>
+  )
+}
+
+/** A ticket reference; shown as a link when it is a web address. */
+function TicketRef({ ticket }: { ticket: string }) {
+  const href = /^https?:\/\//i.test(ticket) ? safeHref(ticket) : undefined
+  return href ? (
+    <a href={href} target="_blank" rel="noreferrer noopener" className="inline-flex items-center gap-1 text-primary hover:underline">
+      <Ticket className="size-3.5" /> {ticket.replace(/^https?:\/\//i, '').slice(0, 60)}
+    </a>
+  ) : (
+    <span className="inline-flex items-center gap-1">
+      <Ticket className="size-3.5" /> {ticket}
+    </span>
+  )
+}
+
+function AssignmentEditor({ cve, current }: { cve: string; current: Assignment | null }) {
+  const invalidate = useInvalidateVulns()
+  const { user } = useAuth()
+  const [owner, setOwner] = useState(current?.owner ?? '')
+  const [ticket, setTicket] = useState(current?.ticket ?? '')
+  const save = useMutation({
+    mutationFn: () => api(`/api/vulnerabilities/${cve}/assignment`, { method: 'PUT', json: { owner, ticket } }),
+    onSuccess: invalidate,
+  })
+  const dirty = owner.trim() !== (current?.owner ?? '') || ticket.trim() !== (current?.ticket ?? '')
+  const me = user?.display_name || user?.username || ''
+  return (
+    <section className="grid gap-2 rounded-md border p-3">
+      <div className="flex flex-wrap items-center gap-2">
+        <h4 className="font-medium">Owner &amp; ticket</h4>
+        {current && (
+          <span className="text-xs text-muted-foreground">
+            {current.updated_by ?? 'system'} · {formatDateTime(current.updated_at)}
+          </span>
+        )}
+      </div>
+      <div className="flex flex-wrap items-end gap-2">
+        <div className="grid min-w-40 flex-1 gap-1">
+          <Label htmlFor="assign-owner" className="text-xs">
+            Owner
+          </Label>
+          <div className="flex gap-1">
+            <Input id="assign-owner" list="vuln-owner-names" placeholder="Who handles it" value={owner} onChange={(e) => setOwner(e.target.value)} maxLength={100} />
+            {me && owner.trim() !== me && (
+              <Button type="button" variant="outline" size="sm" onClick={() => setOwner(me)} title="Assign to yourself">
+                Me
+              </Button>
+            )}
+          </div>
+        </div>
+        <div className="grid min-w-48 flex-1 gap-1">
+          <Label htmlFor="assign-ticket" className="text-xs">
+            Ticket (number or link)
+          </Label>
+          <Input id="assign-ticket" placeholder="e.g. INC-1042 or https://…" value={ticket} onChange={(e) => setTicket(e.target.value)} maxLength={300} />
+        </div>
+        <Button size="sm" aria-label="Save owner and ticket" disabled={!dirty || save.isPending} onClick={() => save.mutate()}>
+          {save.isPending ? 'Saving…' : 'Save'}
+        </Button>
+      </div>
+      {current?.ticket && (
+        <div className="text-xs">
+          <TicketRef ticket={current.ticket} />
+        </div>
+      )}
+      {save.isError && <Alert>{save.error instanceof ApiError ? save.error.message : 'Could not save.'}</Alert>}
+    </section>
+  )
 }
 
 function TriageEditor({ cve, current }: { cve: string; current: VulnDetail['triage'] }) {
@@ -80,28 +172,35 @@ function TriageEditor({ cve, current }: { cve: string; current: VulnDetail['tria
 
 function BulkBar({ selected, onDone }: { selected: string[]; onDone: () => void }) {
   const invalidate = useInvalidateVulns()
-  const [status, setStatus] = useState<TriageStatus>('patched')
+  const [status, setStatus] = useState<TriageStatus | ''>('')
   const [note, setNote] = useState('')
+  const [owner, setOwner] = useState('')
   const apply = useMutation({
-    mutationFn: () => api('/api/vulnerabilities/triage', { json: { cve_ids: selected, status, note } }),
+    mutationFn: async () => {
+      if (status) await api('/api/vulnerabilities/triage', { json: { cve_ids: selected, status, note } })
+      if (owner.trim()) await api('/api/vulnerabilities/assignment', { json: { cve_ids: selected, owner } })
+    },
     onSuccess: () => {
       invalidate()
       setNote('')
+      setOwner('')
       onDone()
     },
   })
   return (
     <Card className="sticky top-2 z-10 flex flex-wrap items-center gap-2 border-primary/40 p-3 shadow-md">
       <span className="text-sm font-medium">{selected.length} selected</span>
-      <Select aria-label="New status" value={status} onChange={(e) => setStatus(e.target.value as TriageStatus)}>
+      <Select aria-label="New status" value={status} onChange={(e) => setStatus(e.target.value as TriageStatus | '')}>
+        <option value="">Keep status</option>
         {TRIAGE_ORDER.map((t) => (
           <option key={t} value={t}>
             {TRIAGE[t].label}
           </option>
         ))}
       </Select>
-      <Input aria-label="Note for selected" placeholder="Note (optional)" className="min-w-40 flex-1" value={note} onChange={(e) => setNote(e.target.value)} />
-      <Button size="sm" disabled={apply.isPending} onClick={() => apply.mutate()}>
+      <Input aria-label="Note for selected" placeholder="Note (optional)" className="min-w-40 flex-1" value={note} onChange={(e) => setNote(e.target.value)} disabled={!status} />
+      <Input aria-label="Owner for selected" list="vuln-owner-names" placeholder="Owner (optional)" className="min-w-32 flex-1" value={owner} onChange={(e) => setOwner(e.target.value)} maxLength={100} />
+      <Button size="sm" disabled={apply.isPending || (!status && !owner.trim())} onClick={() => apply.mutate()}>
         Apply
       </Button>
       <Button size="sm" variant="ghost" onClick={onDone}>
@@ -160,12 +259,21 @@ function VulnDetailDialog({ cve, onClose }: { cve: string; onClose: () => void }
               </Alert>
             )}
             {isAdmin(user) ? (
-              <TriageEditor key={v.triage?.updated_at ?? 'open'} cve={v.cve_id} current={v.triage} />
+              <>
+                <TriageEditor key={v.triage?.updated_at ?? 'open'} cve={v.cve_id} current={v.triage} />
+                <AssignmentEditor key={v.assignment?.updated_at ?? 'none'} cve={v.cve_id} current={v.assignment} />
+              </>
             ) : (
               <div className="flex flex-wrap items-center gap-2 rounded-md border p-3">
                 <span className="font-medium">Triage</span>
                 <TriageBadge triage={v.triage} />
                 {v.triage?.note && <span className="text-muted-foreground">{v.triage.note}</span>}
+                {v.assignment?.owner && (
+                  <span className="inline-flex items-center gap-1">
+                    <UserRound className="size-3.5" /> {v.assignment.owner}
+                  </span>
+                )}
+                {v.assignment?.ticket && <TicketRef ticket={v.assignment.ticket} />}
               </div>
             )}
             {v.defender && (
@@ -371,6 +479,8 @@ export function SecurityPage() {
   useEffect(() => setSearch(params.get('q') ?? ''), [params])
   const set = (key: string, value: string | string[] | null) => {
     const next = new URLSearchParams(params)
+    // keep the view the user is looking at when a filter is added (otherwise any filter means "all")
+    if (key !== 'focus' && !next.has('focus')) next.set('focus', effectiveFocus(params))
     next.delete(key)
     if (Array.isArray(value)) value.forEach((v) => next.append(key, v))
     else if (value) next.set(key, value)
@@ -380,7 +490,9 @@ export function SecurityPage() {
   const confidence = params.has('confidence') ? params.getAll('confidence') : ['confirmed', 'potential']
   const severity = params.getAll('severity')
   const triage = params.has('triage') ? params.getAll('triage') : DEFAULT_TRIAGE
+  const focus = effectiveFocus(params)
   const page = Number(params.get('page') ?? '1')
+  const tenantOn = useAttention().data?.tenant_configured ?? false
 
   const query = withRange(params, 'published_from', 'published_to')
   query.delete('cve')
@@ -388,6 +500,7 @@ export function SecurityPage() {
   confidence.forEach((c) => query.append('confidence', c))
   query.delete('triage')
   triage.forEach((t) => query.append('triage', t))
+  query.set('focus', focus)
   query.set('page_size', String(PAGE_SIZE))
   const queryKey = query.toString()
   useEffect(() => setSelected([]), [queryKey])
@@ -405,7 +518,7 @@ export function SecurityPage() {
 
   const data = vulns.data
   const totalPages = data ? Math.max(1, Math.ceil(data.total / PAGE_SIZE)) : 1
-  const anyFilter = [...params.keys()].some((k) => k !== 'page' && k !== 'cve')
+  const anyFilter = [...params.keys()].some((k) => k !== 'page' && k !== 'cve' && k !== 'focus')
 
   return (
     <>
@@ -419,7 +532,41 @@ export function SecurityPage() {
           </>
         }
       />
+      <OwnerSuggestions />
       <Card className="grid gap-3 p-4">
+        <div className="flex flex-wrap items-center gap-3">
+          <div role="radiogroup" aria-label="Which matches" className="flex rounded-md border bg-background p-0.5">
+            {(
+              [
+                ['priority', 'Priority', 'Exploited, critical or likely to be exploited soon (EPSS ≥ 10 %)'],
+                ['all', 'All matches', 'Every vulnerability matched to your products'],
+              ] as const
+            ).map(([value, label, help]) => (
+              <button
+                key={value}
+                type="button"
+                role="radio"
+                aria-checked={focus === value}
+                title={help}
+                disabled={!!params.get('q')}
+                onClick={() => set('focus', value)}
+                className={cn(
+                  'rounded-[calc(var(--radius)-2px)] px-3 py-1 text-sm transition-colors',
+                  focus === value ? 'bg-primary text-primary-foreground' : 'text-muted-foreground hover:text-foreground',
+                )}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+          <span className="text-xs text-muted-foreground">
+            {params.get('q')
+              ? 'A search always covers all matches.'
+              : focus === 'priority'
+                ? 'Exploited, critical or likely to be exploited soon (EPSS ≥ 10 %).'
+                : 'Every vulnerability matched to your products.'}
+          </span>
+        </div>
         <form onSubmit={onSearch} className="flex gap-2" role="search">
           <div className="relative flex-1">
             <Search className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground" />
@@ -462,13 +609,23 @@ export function SecurityPage() {
           >
             EPSS ≥ 10 %
           </Button>
+          {tenantOn && (
+            <Button
+              variant={params.get('exposed') === 'true' ? 'default' : 'outline'}
+              size="sm"
+              title="CVEs Microsoft Defender reports on devices in your tenant"
+              onClick={() => set('exposed', params.get('exposed') === 'true' ? null : 'true')}
+            >
+              On my devices
+            </Button>
+          )}
           <Button
-            variant={params.get('exposed') === 'true' ? 'default' : 'outline'}
+            variant={params.get('mine') === 'true' ? 'default' : 'outline'}
             size="sm"
-            title="CVEs Microsoft Defender reports on devices in your tenant"
-            onClick={() => set('exposed', params.get('exposed') === 'true' ? null : 'true')}
+            title="Vulnerabilities whose owner is you (your user or display name)"
+            onClick={() => set('mine', params.get('mine') === 'true' ? null : 'true')}
           >
-            On my devices
+            <UserRound /> My items
           </Button>
           {params.get('release') && (
             <Button variant="secondary" size="sm" onClick={() => set('release', null)} title="Remove release filter">
@@ -551,6 +708,12 @@ export function SecurityPage() {
                 <DueBadge due={v.due_date} />
                 <DevicesBadge count={v.devices_exposed} />
                 {v.has_patch ? <Badge variant="success">Patch</Badge> : <Badge variant="outline">No patch listed</Badge>}
+                {v.assignment?.owner && (
+                  <Badge variant="outline" title={v.assignment.ticket ? `Ticket: ${v.assignment.ticket}` : 'Owner'}>
+                    <UserRound className="size-3" /> {v.assignment.owner}
+                    {v.assignment.ticket && <Ticket className="size-3 opacity-60" />}
+                  </Badge>
+                )}
                 <span className="ml-auto text-xs text-muted-foreground">{formatDateTime(v.published_at ?? v.first_seen_at)}</span>
               </div>
               <div className="text-sm">{v.title}</div>

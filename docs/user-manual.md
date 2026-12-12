@@ -21,7 +21,8 @@ computer's setting. Each browser remembers its own choice. Printed pages and PDF
    - red: exploited vulnerabilities nobody has assessed, overdue patches, open incidents in your tenant;
    - orange: patches due this week, Message center actions due soon, a failed or missing collection run, an
      old backup;
-   - blue: unread important news, attacks in Switzerland, Germany or Austria, sources that fail.
+   - blue: unread important news, attacks in Switzerland, Germany or Austria, sources that fail, CVEs
+     assigned to you, products that still need their deployed versions.
 
    Click a line to open the matching list. **All clear** means there is nothing to do.
 2. **Work through the red lines on *Security & Vulnerabilities*** (see below).
@@ -50,6 +51,14 @@ This page lists the CVEs that match your monitored products. The match label say
 - *potential*: the product is affected, but your version is unknown or not entered;
 - *unconfirmed*: the product is only named in the advisory text. These are hidden by default.
 
+**Priority or all matches:** without versions, almost every Windows CVE is a *potential* match, so the page
+opens in the **Priority** view: exploited, in CISA KEV, critical, or EPSS of 10 % or more. Switch to
+**All matches** to see the rest. A search or any filter shows all matches automatically.
+
+**Fewer potential matches:** on *Monitored Products*, the card *Make the numbers exact* lists the products
+that cause most potential matches. Enter the versions you run (*Enter versions*). The next matching then
+shows only the CVEs that affect those versions, as *confirmed*.
+
 **Assess a vulnerability:** open it and set *Your assessment*:
 
 | Status | Meaning |
@@ -62,8 +71,11 @@ This page lists the CVEs that match your monitored products. The match label say
 
 Add a short note (ticket number, reason), so colleagues know why.
 
-**Many at once:** tick several rows. In the bar that appears, choose the new status, add a note if needed,
-and click *Apply*.
+**Owner and ticket:** in the detail, *Owner & ticket* records who handles the CVE and the ticket number or
+link (*Me* fills in your name). **My items** shows the CVEs assigned to you.
+
+**Many at once:** tick several rows. In the bar that appears, choose the new status (or *Keep status*), an
+owner and/or a note, and click *Apply*.
 
 **Priorities:** sort by *Highest risk first*. The **due date** comes from the remediation policy (defaults; an administrator can change them):
 - exploited: 7 days;
@@ -83,8 +95,8 @@ ticket or chat.
 |---|---|
 | **Microsoft News** | New articles, tagged by product and rated by importance. *Mark all shown as read* clears the list; bookmark what you want to keep |
 | **Patch Tuesday** | One Microsoft monthly release: affected products, KB numbers, how many are already patched |
-| **Cyberattacks** | Data breaches, ransomware claims and attack reports. *DACH only* shows Switzerland, Germany and Austria. Ransomware entries are **claims by criminals, not confirmed** |
-| **Microsoft 365 Tenant** | Service incidents and Message center posts for your own tenant (if connected) |
+| **Cyberattacks** | Data breaches, ransomware claims and attack reports. *DACH only* shows Switzerland, Germany and Austria. Ransomware entries are **claims by criminals, not confirmed**. One attack reported by several sources appears once; *Also reported by* links the other reports |
+| **Microsoft 365 Tenant** | Service incidents and Message center posts for your own tenant (only shown when a tenant is connected) |
 | **Trends** | Is the open risk going down? New vs closed per week or month |
 | **Weekly Report** | Summary for any period, for management; *Print / save as PDF* |
 

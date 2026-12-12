@@ -20,6 +20,18 @@ and tamper-proof once the root is trusted); it is only "unknown" to browsers unt
 
 ## 2. Switch the VM to HTTPS
 
+**The quick way:** one script does the steps below, checks that HTTPS answers and restores the previous
+`.env` if it does not:
+
+```bash
+cd ~/news-portal
+./scripts/enable-https.sh 192.168.1.50                       # internal CA (LAN)
+./scripts/enable-https.sh portal.example.ch you@example.ch   # public Let's Encrypt certificate
+./scripts/enable-https.sh --disable                          # back to plain HTTP
+```
+
+With `internal` it also writes `portal-root.crt` for step 3. To do it by hand:
+
 ```bash
 cd ~/news-portal
 nano .env

@@ -228,6 +228,7 @@ def build_digest(db: Session, since: datetime, until: datetime, cfg: dict[str, A
     scope = cfg.get("incidents", "dach")
     if scope in ("dach", "all"):
         conds = [
+            Incident.duplicate_of_id.is_(None),  # one entry per incident, not per source
             Incident.collected_at >= since,
             Incident.collected_at < until,
             Incident.disclosed_at >= until - timedelta(days=7),

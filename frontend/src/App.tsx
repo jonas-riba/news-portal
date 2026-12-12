@@ -1,21 +1,35 @@
-import type { ReactNode } from 'react'
+import { type ComponentType, type ReactNode, Suspense, lazy } from 'react'
 import { Navigate, Route, Routes, useLocation } from 'react-router'
 import { AppLayout } from '@/components/AppLayout'
 import { useAuth } from '@/lib/auth'
 import { useThemeSync } from '@/lib/theme'
-import { CollectionPage } from '@/pages/CollectionPage'
 import { DashboardPage } from '@/pages/DashboardPage'
-import { IncidentsPage } from '@/pages/IncidentsPage'
 import { LoginPage } from '@/pages/LoginPage'
-import { NewsPage } from '@/pages/NewsPage'
-import { PatchTuesdayPage } from '@/pages/PatchTuesdayPage'
-import { ProductsPage } from '@/pages/ProductsPage'
-import { ReportPage } from '@/pages/ReportPage'
-import { SecurityPage } from '@/pages/SecurityPage'
-import { SettingsPage } from '@/pages/SettingsPage'
-import { SourcesPage } from '@/pages/SourcesPage'
-import { TenantPage } from '@/pages/TenantPage'
-import { TrendsPage } from '@/pages/TrendsPage'
+
+// Dashboard and login are the first screens and stay in the main bundle; every other page is loaded
+// on first visit, which keeps the initial download small.
+function page<K extends string>(load: () => Promise<Record<K, ComponentType>>, name: K) {
+  return lazy(() => load().then((m) => ({ default: m[name] })))
+}
+const NewsPage = page(() => import('@/pages/NewsPage'), 'NewsPage')
+const SecurityPage = page(() => import('@/pages/SecurityPage'), 'SecurityPage')
+const PatchTuesdayPage = page(() => import('@/pages/PatchTuesdayPage'), 'PatchTuesdayPage')
+const ProductsPage = page(() => import('@/pages/ProductsPage'), 'ProductsPage')
+const IncidentsPage = page(() => import('@/pages/IncidentsPage'), 'IncidentsPage')
+const TenantPage = page(() => import('@/pages/TenantPage'), 'TenantPage')
+const TrendsPage = page(() => import('@/pages/TrendsPage'), 'TrendsPage')
+const ReportPage = page(() => import('@/pages/ReportPage'), 'ReportPage')
+const SourcesPage = page(() => import('@/pages/SourcesPage'), 'SourcesPage')
+const CollectionPage = page(() => import('@/pages/CollectionPage'), 'CollectionPage')
+const SettingsPage = page(() => import('@/pages/SettingsPage'), 'SettingsPage')
+
+function PageLoading() {
+  return (
+    <div className="py-16 text-center text-sm text-muted-foreground" role="status">
+      Loading…
+    </div>
+  )
+}
 
 function RequireAuth({ children }: { children: ReactNode }) {
   const { user, loading } = useAuth()
@@ -28,7 +42,11 @@ function RequireAuth({ children }: { children: ReactNode }) {
     )
   }
   if (!user) return <Navigate to="/login" replace state={{ from: location.pathname + location.search }} />
-  return <AppLayout>{children}</AppLayout>
+  return (
+    <AppLayout>
+      <Suspense fallback={<PageLoading />}>{children}</Suspense>
+    </AppLayout>
+  )
 }
 
 const protectedRoutes: { path: string; element: ReactNode }[] = [

@@ -24,6 +24,7 @@ from app.collectors.rss import collect_rss
 from app.config import get_settings
 from app.db import LOCK_COLLECTION_RUN, get_lock_engine, new_session, try_advisory_lock
 from app.incidents.collect import collect_incident_source
+from app.incidents.dedupe import link_duplicates
 from app.integrations import tenant
 from app.integrations.microsoft import MicrosoftClient
 from app.models import CollectionRun, CollectionRunStep, DeviceExposure, Product, Source
@@ -371,6 +372,7 @@ def execute_run(run_id: int, fetcher_factory: Callable[..., Fetcher] = Fetcher) 
                         )
             if ms_fetcher is not None:
                 ms_fetcher.close()
+            _vuln_step(db, run, "cyberattack-duplicates", lambda: link_duplicates(db), vuln_failures, vuln_stats)
             _vuln_step(
                 db,
                 run,

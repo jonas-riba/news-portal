@@ -157,6 +157,7 @@ and queue intervals) are internal defaults for the Docker setup and do not need 
 |---|---|
 | `TEAMS_WEBHOOK_URL` | Teams Workflows webhook ("Post to a channel when a webhook request is received") — treat like a password |
 | `SMTP_HOST`, `SMTP_PORT` (587), `SMTP_SECURITY` (`starttls`), `SMTP_USERNAME`, `SMTP_PASSWORD`, `SMTP_FROM` | Email delivery |
+| `HEALTHCHECK_EMAIL_TO` | Recipient of the outside health check's emails (section 10); the Teams webhook is used as well |
 
 ### Backups ([backup-restore.md](backup-restore.md))
 
@@ -188,6 +189,9 @@ and queue intervals) are internal defaults for the Docker setup and do not need 
 | `COMPOSE_FILE=docker-compose.yml:docker-compose.https.yml` | Use the Caddy overlay instead of plain HTTP |
 | `SITE_ADDRESS` | IP or host name the certificate is issued for |
 | `CADDY_TLS` | `internal` (own CA, LAN) or an email for a public Let's Encrypt certificate |
+
+`./scripts/enable-https.sh 192.168.1.50` sets these three for you, checks the result and rolls back if
+HTTPS does not answer.
 
 ## 6. First steps in the web interface
 
@@ -232,13 +236,13 @@ Work through these once after installation, as administrator, in **Settings** an
 |---|---|
 | **Dashboard** | Current risk at a glance: open / exploited / overdue CVEs, new important news, cyberattacks in DACH, tenant incidents, backup and run status |
 | **Microsoft News** | Categorised, deduplicated news; importance, read/unread, bookmarks, "mark all read", AI summaries if enabled |
-| **Security & Vulnerabilities** | CVEs matched to your products: filters (severity, exploited, EPSS, deadline, product, triage, on my devices), detail with history, triage (single and bulk) |
+| **Security & Vulnerabilities** | CVEs matched to your products: *Priority* view by default (exploited, KEV, critical or EPSS ≥ 10 %) or *All matches*; filters (severity, exploited, EPSS, deadline, product, triage, owner, *My items*, on my devices); detail with history; triage and owner / ticket (single and bulk) |
 | **Patch Tuesday** | Per Microsoft monthly release: affected products, KBs, fixed builds, progress |
-| **Cyberattacks** | Breaches, ransomware claims (unverified) and incident reports, filter for CH/DE/AT |
-| **Microsoft 365 Tenant** | Service health incidents and Message center posts of your tenant (when connected) |
+| **Cyberattacks** | Breaches, ransomware claims (unverified) and incident reports, filter for CH/DE/AT. The same attack reported by several sources is shown once, with *Also reported by* |
+| **Microsoft 365 Tenant** | Service health incidents and Message center posts of your tenant. The menu item (and the *On my devices* filter) only appears when a tenant is connected |
 | **Trends** | Open / overdue / exploited over time; new vs closed and cyberattacks per week or month |
 | **Weekly Report** | Printable management summary for any period; *Print / save as PDF* |
-| **Monitored Products** | The inventory the matching is based on (admins edit) |
+| **Monitored Products** | The inventory the matching is based on (admins edit). The card *Make the numbers exact* lists products whose matches stay "potential" because no version is entered |
 | **Sources** | Collection sources and their health (admins edit) |
 | **Collection History** | Every run with its steps, counts and errors; *Run now* starts a manual run |
 | **Settings** | Account, schedule, notifications, due dates, retention, tenant, AI, backups, database, worker |
@@ -257,6 +261,9 @@ uses the light theme.
     connected);
   - a failed or overdue collection run, failing sources, a stale backup;
   - important news you have not read (last 30 days);
+  - open CVEs assigned to you (owner = your user or display name);
+  - for admins: potential matches on products without deployed versions (entering versions turns them
+    into confirmed matches or removes them);
   - cyberattacks in CH/DE/AT in the last seven days.
 
   "All clear" means there is nothing to do. The list refreshes every five minutes.
@@ -314,11 +321,13 @@ On News, Security, Cyberattacks and Tenant:
   1. News and cyberattack sources.
   2. MSRC, NVD, CISA KEV and EPSS.
   3. The tenant parts (when configured).
-  4. Matching.
-  5. AI summaries (when on).
-  6. Retention.
-  7. The snapshot for Trends (one per day; the day's last run counts).
-  8. Notifications: a digest is sent only when something is new or a problem needs attention.
+  4. Linking cyberattack duplicates (the same organisation from several sources within seven days).
+  5. Matching.
+  6. AI summaries (when on).
+  7. Retention.
+  8. The snapshot for Trends (one per day; the day's last run counts).
+  9. Notifications: a digest is sent only when something is new or a problem needs attention. A problem
+     that persists (a failing source, an old backup) is reported once a day, not after every run.
 - **Failures**: each step is isolated, so one failing source does not stop the rest. The run is marked
   *partial*, and failures appear in Collection History and in the digest.
 
@@ -375,6 +384,27 @@ Run the backup daily from cron after the collection run:
 | Disk usage | Settings → Database shows the size; enable data retention; `docker system df` |
 
 Logs are JSON lines on stdout. Docker keeps them per container (`docker compose logs`).
+
+### Outside health check
+
+The digest is sent by the worker, so it cannot report that the portal or the worker is down.
+`scripts/healthcheck.sh` runs from cron on the VM and checks:
+
+- `GET /api/health/ready`: web server and database;
+- `GET /api/health/collection`: worker online and the last successful run recent enough (both public,
+  HTTP 503 on a problem, so any HTTP monitor can use them too).
+
+It alerts through the Teams webhook from `.env` and/or by email to `HEALTHCHECK_EMAIL_TO` (with the SMTP
+settings from `.env`): once when a problem starts, a reminder once a day, and once on recovery.
+
+```bash
+DRY_RUN=1 ./scripts/healthcheck.sh      # prints what it would send
+crontab -e
+*/15 * * * * cd $HOME/news-portal && ./scripts/healthcheck.sh >> $HOME/news-portal-backups/health.log 2>&1
+```
+
+Run it from another machine by setting `HEALTHCHECK_URL=http://192.168.1.50:8000`. Then it also notices
+when the whole VM is down.
 
 ## 11. Security notes
 

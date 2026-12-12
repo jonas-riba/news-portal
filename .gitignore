@@ -37,3 +37,6 @@ Thumbs.db
 
 # Local-only compose overrides (e.g. a published port for testing)
 docker-compose.override.yml
+
+# Caddy root certificate exported by scripts/enable-https.sh
+portal-root.crt

@@ -250,6 +250,28 @@ but offers no feed or public API (client-rendered app); it is not scraped.
 - **Planner statistics** are refreshed (`ANALYZE`) right after matching. A catch-up run can add
   thousands of matches at once; stale estimates made the snapshot counts take minutes.
 
+### D21 — Daily operations: priority view, owners, duplicates, outside check
+- **Priority view**: without deployed versions, a Windows product matches thousands of CVEs as
+  *potential*. `focus=priority` (exploited, KEV, critical, EPSS ≥ 10 %) is the default of the plain
+  Security page; a search or any filter switches to all matches. The lasting fix is entering versions,
+  so the Products page and the attention list point to the products that cause most potential matches.
+- **Owner and ticket** live in `vulnerability_assignments`, not in `vulnerability_triage`, because "open"
+  deletes the triage row. The owner is free text: without Entra there are no other user accounts to pick
+  from. *My items* matches the user name or display name, case-insensitively. Changes go to the CVE
+  history (source `assignment`).
+- **Duplicate cyberattacks** (`app/incidents/dedupe.py`): every source keeps its row (D12).
+  `duplicate_of_id` links the other reports to the best one (verified > reported > claimed >
+  unverified, then earliest). Grouping: normalised organisation name (legal forms, accents, domains
+  removed), disclosed within 7 days, at least two sources. Recomputed for the last 60 days in every run;
+  lists, counts, digest, trends and report show only main reports.
+- **Standing problems** are remembered per day in the notification state, so a failing source is
+  reported once a day instead of three times.
+- **Outside check**: `GET /api/health/collection` (public, operational state only, 503 on a problem)
+  and `scripts/healthcheck.sh` (cron on the VM or another machine; Teams/email via curl; alert on
+  start, daily reminder, recovery).
+- **Code splitting**: every page except the Dashboard and Login loads on demand (`React.lazy`).
+- The Tenant menu item and the *On my devices* filter are hidden while no tenant is configured.
+
 ## 3. Module layout (backend)
 
 ```
@@ -299,12 +321,13 @@ Tables marked **M1** are created in milestone 1; the others are designed now and
 ### Cyberattacks (extra)
 | Table | Key columns | Notes |
 | --- | --- | --- |
-| `incidents` | id, source_id, external_id (unique per source), kind (breach/ransomware/attack), verification (verified/claimed/reported/unverified), organisation, domain, title, summary, url, occurred_at, disclosed_at, collected_at, country, sector, threat_actor, records_affected, data_classes (text[]), tags (text[]), raw (jsonb) | `sources.section` = `incidents` feeds this table |
+| `incidents` | id, source_id, external_id (unique per source), kind (breach/ransomware/attack), verification (verified/claimed/reported/unverified), organisation, domain, title, summary, url, occurred_at, disclosed_at, collected_at, country, sector, threat_actor, records_affected, data_classes (text[]), tags (text[]), raw (jsonb), duplicate_of_id → incidents | `sources.section` = `incidents` feeds this table |
 
 ### Triage (extra)
 | Table | Key columns | Notes |
 | --- | --- | --- |
 | `vulnerability_triage` | vulnerability_id (pk), status (in_progress/patched/not_affected/risk_accepted), note, snapshot (jsonb), updated_by → users, updated_at | no row = open |
+| `vulnerability_assignments` | vulnerability_id (pk), owner, ticket, updated_by → users, updated_at | index on lower(owner); no row = unassigned |
 
 ### Collection (M7)
 | Table | Key columns | Notes |

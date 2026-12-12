@@ -62,6 +62,24 @@ export function IncidentCard({ i }: { i: Incident }) {
           <Newspaper className="size-3" /> {i.source_name}
         </span>
       </div>
+      {(i.also_reported ?? []).length > 0 && (
+        <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground">
+          <span>Also reported by:</span>
+          {i.also_reported.map((a) => (
+            <a
+              key={a.url}
+              href={safeHref(a.url)}
+              target="_blank"
+              rel="noreferrer noopener"
+              title={`${a.title} · ${VERIFICATION[a.verification as IncidentVerification]?.label ?? a.verification} · ${formatDateTime(a.disclosed_at)}`}
+              className="inline-flex items-center gap-0.5 text-foreground hover:text-primary hover:underline"
+            >
+              {a.source_name}
+              <ExternalLink className="size-3 opacity-60" />
+            </a>
+          ))}
+        </div>
+      )}
       {i.data_classes.length > 0 && (
         <div className="flex flex-wrap gap-1">
           {i.data_classes.slice(0, 8).map((d) => (

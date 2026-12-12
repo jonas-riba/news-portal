@@ -41,5 +41,10 @@ class Incident(Base):
     data_classes: Mapped[list[str]] = mapped_column(ARRAY(String(200)), default=list, server_default="{}")
     tags: Mapped[list[str]] = mapped_column(ARRAY(String(200)), default=list, server_default="{}")
     raw: Mapped[dict[str, Any]] = mapped_column(JSONB, default=dict, server_default=text("'{}'::jsonb"))
+    # Set when the same incident was already reported by another source (app/incidents/dedupe.py). Lists and
+    # counts show only the main report; the others appear under it as "also reported by".
+    duplicate_of_id: Mapped[int | None] = mapped_column(
+        ForeignKey("incidents.id", ondelete="SET NULL"), index=True, default=None
+    )
 
     __table_args__ = (Index("uq_incidents_source_external", "source_id", "external_id", unique=True),)

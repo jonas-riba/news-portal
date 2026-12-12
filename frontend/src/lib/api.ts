@@ -265,6 +265,8 @@ export interface Vulnerability {
   best_confidence: Confidence | null
   links: Record<string, string>
   triage: Triage | null
+  /** Who handles it and the ticket (independent of the triage status). */
+  assignment: Assignment | null
   /** Devices Microsoft Defender reports as exposed (null when no Defender data for this CVE). */
   devices_exposed?: number | null
 }
@@ -356,6 +358,8 @@ export interface Incident {
   tags: string[]
   source_key: string
   source_name: string
+  /** The same incident reported by other sources. */
+  also_reported: AlsoReported[]
 }
 
 export interface IncidentPage {
@@ -374,6 +378,21 @@ export interface IncidentFacets {
 }
 
 export type TriageStatus = 'open' | 'in_progress' | 'patched' | 'not_affected' | 'risk_accepted'
+
+export interface Assignment {
+  owner: string
+  ticket: string
+  updated_at: string
+  updated_by: string | null
+}
+
+export interface AlsoReported {
+  source_name: string
+  verification: string
+  title: string
+  url: string
+  disclosed_at: string
+}
 
 export interface Triage {
   status: Exclude<TriageStatus, 'open'>
@@ -656,6 +675,7 @@ export interface AttentionItem {
 export interface Attention {
   items: AttentionItem[]
   badges: { security: number; tenant: number; news: number }
+  tenant_configured: boolean
 }
 
 export interface SearchResults {

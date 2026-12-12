@@ -194,7 +194,7 @@ def build_report(
     inc_rows = (
         db.execute(
             select(Incident)
-            .where(Incident.disclosed_at >= t0, Incident.disclosed_at < t1)
+            .where(Incident.disclosed_at >= t0, Incident.disclosed_at < t1, Incident.duplicate_of_id.is_(None))
             .order_by(Incident.disclosed_at.desc())
         )
         .scalars()

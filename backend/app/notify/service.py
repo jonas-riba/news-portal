@@ -144,6 +144,18 @@ def _run_problem(run: CollectionRun | None) -> str | None:
     return f"Collection run #{run.id} {run.status}: {summary}"
 
 
+def _problem_key(problem: str) -> str:
+    """Identity of a problem across runs: the run number changes, the problem does not."""
+    return re.sub(r"#\d+", "#", problem)
+
+
+def _fresh_problems(problems: list[str], state: dict[str, Any], today: str) -> list[str]:
+    """Problems not yet reported today. With several runs a day, a standing problem (a failing source, an old
+    backup) is reported once a day instead of after every run; a new or changed problem right away."""
+    reported: dict[str, str] = state.get("problems_reported") or {}
+    return [p for p in problems if reported.get(_problem_key(p)) != today]
+
+
 def notify_after_run(db: Session, settings: Settings, run: CollectionRun | None = None, now: datetime | None = None):
     """Send the digest for the window since the last notification. Returns the recorded result or None."""
     cfg = load_config(db)
@@ -154,7 +166,9 @@ def notify_after_run(db: Session, settings: Settings, run: CollectionRun | None 
     state = load_state(db)
     since = datetime.fromisoformat(state["window_end"]) if state.get("window_end") else now - timedelta(days=1)
     d = build_digest(db, since, now, cfg, settings.scheduler_timezone)
-    problem = " · ".join(p for p in (_run_problem(run), backup_problem(db, settings)) if p) or None
+    today = now.astimezone(ZoneInfo(settings.scheduler_timezone)).date().isoformat()
+    problems = _fresh_problems([p for p in (_run_problem(run), backup_problem(db, settings)) if p], state, today)
+    problem = " · ".join(problems) or None
     result: dict[str, Any] = {
         "at": now.isoformat(),
         "since": since.isoformat(),
@@ -169,6 +183,11 @@ def notify_after_run(db: Session, settings: Settings, run: CollectionRun | None 
         delivered = any(v == "ok" for v in result["channels"].values())
     if delivered:
         state["window_end"] = now.isoformat()
+        if problems:
+            # keep only today's entries, so the state cannot grow
+            reported = {k: v for k, v in (state.get("problems_reported") or {}).items() if v == today}
+            reported.update({_problem_key(p): today for p in problems})
+            state["problems_reported"] = reported
     state["last"] = result
     _save_state(db, state)
     log.info("notification processed", extra={"headline": result["headline"], **result["channels"]})

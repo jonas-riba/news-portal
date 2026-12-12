@@ -56,7 +56,7 @@ def search(_: CurrentUser, db: DbDep, q: str = Query(min_length=2, max_length=10
     ).all()
     incidents = db.scalars(
         select(Incident)
-        .where(or_(Incident.organisation.ilike(like), Incident.title.ilike(like)))
+        .where(or_(Incident.organisation.ilike(like), Incident.title.ilike(like)), Incident.duplicate_of_id.is_(None))
         .order_by(Incident.disclosed_at.desc())
         .limit(PER_GROUP)
     ).all()

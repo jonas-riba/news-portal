@@ -19,7 +19,8 @@ repository.
 > [`docs/microsoft-tenant.md`](docs/microsoft-tenant.md)), **Trends** charts, a printable **weekly report**
 > with a scheduled weekly summary, per-user **saved views** and optional **AI summaries** of important news
 > ([`docs/ai-summaries.md`](docs/ai-summaries.md)), with a time-frame filter (presets or custom range) on all
-> list pages, Trends and the report. See [`docs/implementation-plan.md`](docs/implementation-plan.md) for what is still open.
+> list pages, Trends and the report, a **priority view**, **owner and ticket** per CVE, cyberattack
+> duplicates merged across sources and an outside **health check** (`scripts/healthcheck.sh`). See [`docs/implementation-plan.md`](docs/implementation-plan.md) for what is still open.
 
 **Start here:** [`docs/setup-guide.md`](docs/setup-guide.md) — the complete setup and operations guide
 (installation, every configuration variable, first steps, daily use, updates, backups, troubleshooting).

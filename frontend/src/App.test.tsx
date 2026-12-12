@@ -183,6 +183,8 @@ describe('App', () => {
     const fetchMock = serve((url, init) => {
       if (url.endsWith('/api/auth/me')) return [200, SESSION]
       if (url.includes('/api/products')) return [200, []]
+      if (url.includes('/api/vulnerabilities/owners')) return [200, ['Anna']]
+      if (url.endsWith('/assignment')) return [200, { cve_id: 'CVE-2026-1000', assignment: { ...JSON.parse(String(init?.body)), updated_at: '2026-12-09T08:00:00Z', updated_by: 'admin' } }]
       if (url.includes('/triage')) return [200, { cve_id: 'CVE-2026-1000', triage: { ...JSON.parse(String(init?.body)), updated_at: '2026-12-09T08:00:00Z', updated_by: 'admin' } }]
       if (url.includes('/api/vulnerabilities/CVE-2026-1000')) return [200, detail]
       if (url.includes('/api/vulnerabilities')) return [200, { items: [vuln], total: 1, page: 1, page_size: 25 }]
@@ -200,6 +202,15 @@ describe('App', () => {
     // the list shows open + in-progress CVEs by default
     const listCall = fetchMock.mock.calls.find(([u]) => String(u).includes('/api/vulnerabilities?'))!
     expect(String(listCall[0])).toContain('triage=open&triage=in_progress')
+    expect(String(listCall[0])).toContain('focus=priority')
+
+    // assign an owner and a ticket
+    await user.type(screen.getByLabelText('Owner'), 'Anna')
+    await user.type(screen.getByLabelText('Ticket (number or link)'), 'INC-7')
+    await user.click(screen.getByRole('button', { name: 'Save owner and ticket' }))
+    await vi.waitFor(() => expect(fetchMock.mock.calls.some(([u]) => String(u).endsWith('/assignment'))).toBe(true))
+    const assign = fetchMock.mock.calls.find(([u]) => String(u).endsWith('/assignment'))!
+    expect(JSON.parse(String(assign[1]!.body))).toEqual({ owner: 'Anna', ticket: 'INC-7' })
 
     // record an assessment
     await user.selectOptions(screen.getByLabelText('Status'), 'patched')

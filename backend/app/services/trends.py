@@ -173,7 +173,7 @@ def trends(
     )
     attacks = db.execute(
         select(Incident.disclosed_at, Incident.country).where(
-            Incident.disclosed_at >= since, Incident.disclosed_at < until
+            Incident.disclosed_at >= since, Incident.disclosed_at < until, Incident.duplicate_of_id.is_(None)
         )
     ).all()
     inc_all = Counter(local_bucket(ts) for ts, _ in attacks)

@@ -147,3 +147,35 @@ def test_stale_backup_is_reported_even_without_news(db, monkeypatch):
     settings = get_settings().model_copy(update={"teams_webhook_url": "https://example.invalid/hook"})
     r = service.notify_after_run(db, settings)
     assert r["channels"] == {"teams": "ok"} and "backup" in str(sent[0])
+
+
+def test_standing_problems_are_reported_once_a_day(db, monkeypatch):
+    _record_backup(db, 80)
+    service.save_config(db, {**service.DEFAULTS, "teams": True}, None)
+    db.commit()
+    sent = []
+    monkeypatch.setattr(channels, "send_teams", lambda s, payload: sent.append(payload))
+    settings = get_settings().model_copy(
+        update={"teams_webhook_url": "https://example.invalid/hook", "scheduler_timezone": "Europe/Zurich"}
+    )
+    morning = utcnow().replace(hour=5, minute=10, second=0, microsecond=0)  # 06:10 Zurich in winter
+    first = service.notify_after_run(db, settings, now=morning)
+    assert first["channels"] == {"teams": "ok"} and len(sent) == 1
+    # the noon run: same old backup, nothing new → no second message
+    noon = service.notify_after_run(db, settings, now=morning + timedelta(hours=6))
+    assert noon.get("skipped") == "nothing new" and len(sent) == 1
+    # a new problem (a partial run) is reported at once; the backup is not repeated in it
+    run = CollectionRun(trigger="scheduled", status="partial", error_summary="1 of 25 news sources failed")
+    db.add(run)
+    db.commit()
+    service.notify_after_run(db, settings, run=run, now=morning + timedelta(hours=11))
+    assert len(sent) == 2 and "sources failed" in str(sent[1]) and "backup" not in str(sent[1])
+    # the same partial result in the next run (different run number) is not repeated the same day
+    run2 = CollectionRun(trigger="scheduled", status="partial", error_summary="1 of 25 news sources failed")
+    db.add(run2)
+    db.commit()
+    service.notify_after_run(db, settings, run=run2, now=morning + timedelta(hours=12))
+    assert len(sent) == 2
+    # next morning: still old → reported again
+    service.notify_after_run(db, settings, now=morning + timedelta(days=1))
+    assert len(sent) == 3 and "backup" in str(sent[2])

@@ -20,6 +20,16 @@ router = APIRouter(prefix="/api/incidents", tags=["incidents"])
 Kind = Literal["breach", "ransomware", "attack"]
 Verification = Literal["verified", "claimed", "reported", "unverified"]
 DACH = ("CH", "DE", "AT")
+# Only the main report of an incident; reports of the same incident by other sources hang below it.
+MAIN = Incident.duplicate_of_id.is_(None)
+
+
+class AlsoReported(BaseModel):
+    source_name: str
+    verification: str
+    title: str
+    url: str
+    disclosed_at: datetime
 
 
 class IncidentOut(BaseModel):
@@ -41,6 +51,8 @@ class IncidentOut(BaseModel):
     tags: list[str]
     source_key: str
     source_name: str
+    # the same incident from other sources (app/incidents/dedupe.py)
+    also_reported: list[AlsoReported] = []
 
 
 class IncidentPage(BaseModel):
@@ -63,7 +75,7 @@ def _filtered(
     date_to: date | None,
     tz: str,
 ) -> Select:
-    stmt = select(Incident, Source).join(Source, Source.id == Incident.source_id)
+    stmt = select(Incident, Source).join(Source, Source.id == Incident.source_id).where(MAIN)
     if q:
         like = f"%{q.strip()}%"
         stmt = stmt.where(
@@ -94,7 +106,27 @@ def _filtered(
     return stmt
 
 
-def _out(i: Incident, s: Source) -> IncidentOut:
+def also_reported(db, ids: list[int]) -> dict[int, list[AlsoReported]]:  # noqa: ANN001
+    """Other sources' reports of the given main incidents, oldest first."""
+    if not ids:
+        return {}
+    rows = db.execute(
+        select(Incident, Source)
+        .join(Source, Source.id == Incident.source_id)
+        .where(Incident.duplicate_of_id.in_(ids))
+        .order_by(Incident.disclosed_at)
+    ).all()
+    out: dict[int, list[AlsoReported]] = {}
+    for i, s in rows:
+        out.setdefault(i.duplicate_of_id, []).append(
+            AlsoReported(
+                source_name=s.name, verification=i.verification, title=i.title, url=i.url, disclosed_at=i.disclosed_at
+            )
+        )
+    return out
+
+
+def _out(i: Incident, s: Source, also: list[AlsoReported] | None = None) -> IncidentOut:
     return IncidentOut(
         id=i.id,
         kind=i.kind,
@@ -114,6 +146,7 @@ def _out(i: Incident, s: Source) -> IncidentOut:
         tags=list(i.tags or []),
         source_key=s.key,
         source_name=s.name,
+        also_reported=also or [],
     )
 
 
@@ -157,12 +190,16 @@ def list_incidents(
 ) -> IncidentPage:
     total = db.scalar(select(func.count()).select_from(f.stmt.order_by(None).subquery())) or 0
     rows = db.execute(f.stmt.offset((page - 1) * page_size).limit(page_size)).all()
-    return IncidentPage(items=[_out(i, s) for i, s in rows], total=total, page=page, page_size=page_size)
+    also = also_reported(db, [i.id for i, _ in rows])
+    return IncidentPage(
+        items=[_out(i, s, also.get(i.id)) for i, s in rows], total=total, page=page, page_size=page_size
+    )
 
 
 @router.get("/export.csv")
 def export_incidents(_: CurrentUser, db: DbDep, f: IncidentFilters = Depends()) -> Response:
     rows = db.execute(f.stmt.limit(EXPORT_LIMIT)).all()
+    also = also_reported(db, [i.id for i, _ in rows])
     header = [
         "Disclosed",
         "Organisation",
@@ -175,6 +212,7 @@ def export_incidents(_: CurrentUser, db: DbDep, f: IncidentFilters = Depends()) 
         "Title",
         "Source",
         "Link",
+        "Also reported by",
     ]
     return csv_response(
         "cyberattacks",
@@ -192,6 +230,7 @@ def export_incidents(_: CurrentUser, db: DbDep, f: IncidentFilters = Depends()) 
                 i.title,
                 s.name,
                 i.url,
+                ", ".join(a.source_name for a in also.get(i.id, [])),
             ]
             for i, s in rows
         ),
@@ -202,7 +241,11 @@ def export_incidents(_: CurrentUser, db: DbDep, f: IncidentFilters = Depends()) 
 def facets(_: CurrentUser, db: DbDep) -> dict[str, object]:
     def counts(col, limit: int = 40) -> list[dict[str, object]]:
         rows = db.execute(
-            select(col, func.count()).where(col.is_not(None)).group_by(col).order_by(func.count().desc()).limit(limit)
+            select(col, func.count())
+            .where(col.is_not(None), MAIN)
+            .group_by(col)
+            .order_by(func.count().desc())
+            .limit(limit)
         ).all()
         return [{"key": k, "count": n} for k, n in rows]
 
@@ -220,9 +263,11 @@ def incident_summary(db: DbDep) -> dict[str, object]:
     week = now - timedelta(days=7)
 
     def count(*conds) -> int:
-        return db.scalar(select(func.count()).select_from(Incident).where(*conds)) or 0
+        return db.scalar(select(func.count()).select_from(Incident).where(MAIN, *conds)) or 0
 
-    latest = db.execute(select(Incident, Source).join(Source).order_by(Incident.disclosed_at.desc()).limit(6)).all()
+    latest = db.execute(
+        select(Incident, Source).join(Source).where(MAIN).order_by(Incident.disclosed_at.desc()).limit(6)
+    ).all()
     return {
         "last_7d": count(Incident.disclosed_at >= week),
         "ransomware_7d": count(Incident.kind == "ransomware", Incident.disclosed_at >= week),

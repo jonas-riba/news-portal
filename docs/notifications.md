@@ -3,6 +3,11 @@
 After every collection run (the scheduled runs at 06:00, 12:00 and 17:00 and manual runs) the worker sends a **digest of what is
 new since the previous message**. Nothing is sent when nothing is new; a failed or partial run is always
 reported. Items are never repeated: each digest covers the window since the last successful delivery.
+Standing problems (a source that keeps failing, an old backup, the worker's warnings) are reported once a
+day, not after every run; a new problem is reported at once.
+
+The digest cannot tell you that the portal itself is down. For that, run `scripts/healthcheck.sh` from
+cron ([setup-guide.md → Outside health check](setup-guide.md#outside-health-check)).
 
 | Section | Contains |
 | --- | --- |

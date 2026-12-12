@@ -19,13 +19,17 @@ from app.models import (
     ArticleUserState,
     CollectionRun,
     Incident,
+    Product,
     Source,
     TenantItem,
+    User,
     Vulnerability,
+    VulnerabilityAssignment,
     VulnerabilityMatch,
     VulnerabilityTriage,
 )
 from app.models.base import utcnow
+from app.models.identity import ROLE_ADMIN
 from app.services.maintenance import backup_status
 from app.vulns.sla import due_date_expr, load_policy
 from app.vulns.triage import HANDLED
@@ -95,7 +99,7 @@ def attention(db: Session, settings: Settings, user_id: int, now: datetime | Non
                     f"{_n(overdue, 'vulnerability', 'vulnerabilities')} past the due date",
                     "Remediation deadline missed — patch or record a decision.",
                     overdue,
-                    "/security?due=overdue&sort=due",
+                    "/security?due=overdue&focus=all&sort=due",
                 )
             )
         if due_soon:
@@ -106,7 +110,61 @@ def attention(db: Session, settings: Settings, user_id: int, now: datetime | Non
                     f"{_n(due_soon, 'vulnerability', 'vulnerabilities')} due within 7 days",
                     "Plan these into this week's patching.",
                     due_soon,
-                    "/security?due=week&sort=due",
+                    "/security?due=week&focus=all&sort=due",
+                )
+            )
+
+    # assigned to the signed-in user (owner = user name or display name) and not yet handled
+    user = db.get(User, user_id)
+    names = [n.lower() for n in {user.username, user.display_name or ""} if n] if user else []
+    mine = (
+        vcount(
+            relevant,
+            actionable,
+            exists().where(
+                VulnerabilityAssignment.vulnerability_id == Vulnerability.id,
+                func.lower(VulnerabilityAssignment.owner).in_(names),
+            ),
+        )
+        if names
+        else 0
+    )
+    if mine:
+        items.append(
+            _item(
+                "mine",
+                "info",
+                f"{_n(mine, 'vulnerability', 'vulnerabilities')} assigned to you",
+                "Still open or in progress.",
+                mine,
+                "/security?mine=true&focus=all&sort=due",
+            )
+        )
+
+    # products without deployed versions keep their matches "potential" (admins can fix that)
+    if user is not None and user.role == ROLE_ADMIN:
+        rows = db.execute(
+            select(Product.id, func.count(VulnerabilityMatch.vulnerability_id))
+            .join(VulnerabilityMatch, VulnerabilityMatch.product_id == Product.id)
+            .where(
+                Product.enabled.is_(True),
+                Product.is_cloud_service.is_(False),
+                func.cardinality(Product.deployed_versions) == 0,
+                VulnerabilityMatch.confidence == "potential",
+            )
+            .group_by(Product.id)
+        ).all()
+        potential = sum(n for _, n in rows)
+        swiss = f"{potential:,}".replace(",", "'")  # 6'569
+        if potential:
+            items.append(
+                _item(
+                    "versions",
+                    "info",
+                    f"{swiss} potential matches on {_n(len(rows), 'product', 'products')} without versions",
+                    "Enter the versions you run to rule out what is already fixed and confirm the rest.",
+                    len(rows),
+                    "/products",
                 )
             )
 
@@ -246,7 +304,11 @@ def attention(db: Session, settings: Settings, user_id: int, now: datetime | Non
         db.scalar(
             select(func.count())
             .select_from(Incident)
-            .where(Incident.country.in_(DACH), Incident.disclosed_at >= now - timedelta(days=7))
+            .where(
+                Incident.country.in_(DACH),
+                Incident.disclosed_at >= now - timedelta(days=7),
+                Incident.duplicate_of_id.is_(None),
+            )
         )
         or 0
     )
@@ -271,4 +333,6 @@ def attention(db: Session, settings: Settings, user_id: int, now: datetime | Non
             "tenant": tenant_incidents,
             "news": important_unread,
         },
+        # the navigation hides the tenant page while no tenant is connected
+        "tenant_configured": settings.microsoft_configured,
     }
