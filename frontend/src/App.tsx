@@ -2,6 +2,7 @@ import type { ReactNode } from 'react'
 import { Navigate, Route, Routes, useLocation } from 'react-router'
 import { AppLayout } from '@/components/AppLayout'
 import { useAuth } from '@/lib/auth'
+import { useThemeSync } from '@/lib/theme'
 import { CollectionPage } from '@/pages/CollectionPage'
 import { DashboardPage } from '@/pages/DashboardPage'
 import { IncidentsPage } from '@/pages/IncidentsPage'
@@ -46,6 +47,7 @@ const protectedRoutes: { path: string; element: ReactNode }[] = [
 ]
 
 export function App() {
+  useThemeSync()
   return (
     <Routes>
       <Route path="/login" element={<LoginPage />} />

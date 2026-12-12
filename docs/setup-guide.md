@@ -243,7 +243,9 @@ Work through these once after installation, as administrator, in **Settings** an
 | **Collection History** | Every run with its steps, counts and errors; *Run now* starts a manual run |
 | **Settings** | Account, schedule, notifications, due dates, retention, tenant, AI, backups, database, worker |
 
-The navigation is grouped into *Overview*, *Intelligence* and *Administration*.
+The navigation is grouped into *Overview*, *Intelligence* and *Administration*. Below it, a
+*System / Light / Dark* switch sets the colour theme. The choice is stored per browser, and printing always
+uses the light theme.
 
 ### Daily routine
 

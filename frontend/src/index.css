@@ -1,6 +1,16 @@
 @import 'tailwindcss';
 
-/* shadcn/ui-style design tokens: light by default, dark when the OS prefers it. */
+/* `dark:` utilities follow the .dark class on <html> (set by public/theme-init.js and lib/theme.ts from the
+   user's choice: system / light / dark). Screen only, so printing always uses the light colours. */
+@custom-variant dark {
+  @media screen {
+    &:where(.dark, .dark *) {
+      @slot;
+    }
+  }
+}
+
+/* shadcn/ui-style design tokens: light by default, dark with the .dark class (on screen). */
 :root {
   --background: oklch(0.985 0.002 250);
   --foreground: oklch(0.21 0.02 260);
@@ -29,8 +39,9 @@
   --chart-grid: #e7e7e7;
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
+@media screen {
+  :root.dark {
+    color-scheme: dark;
     --background: oklch(0.17 0.015 260);
     --foreground: oklch(0.95 0.005 250);
     --card: oklch(0.21 0.016 260);
@@ -104,7 +115,7 @@
     border-color: var(--color-border);
   }
   html {
-    color-scheme: light dark;
+    color-scheme: light;
   }
   body {
     margin: 0;

@@ -35,6 +35,7 @@ import { cn } from '@/lib/utils'
 import { useAttention } from './Attention'
 import { ChangePasswordDialog } from './ChangePasswordDialog'
 import { SearchPalette } from './SearchPalette'
+import { ThemeSwitch } from './ThemeSwitch'
 
 type BadgeKey = 'security' | 'tenant' | 'news'
 
@@ -103,7 +104,7 @@ function NavItems({ onNavigate }: { onNavigate?: () => void }) {
                   <span
                     className={cn(
                       'min-w-5 rounded-full px-1.5 text-center text-[11px] leading-5 font-semibold tabular-nums',
-                      item.badge === 'news' ? 'bg-primary/12 text-primary' : 'bg-destructive text-white',
+                      item.badge === 'news' ? 'bg-primary/12 text-primary' : 'bg-destructive text-destructive-foreground',
                     )}
                     title={`${n} ${BADGE_HINT[item.badge]}`}
                   >
@@ -216,7 +217,8 @@ export function AppLayout({ children }: { children: ReactNode }) {
         <div className="flex-1 overflow-y-auto px-3">
           <NavItems />
         </div>
-        <div className="px-3">
+        <div className="grid gap-2 px-3">
+          <ThemeSwitch />
           <AccountMenu />
         </div>
       </aside>
@@ -244,7 +246,8 @@ export function AppLayout({ children }: { children: ReactNode }) {
             <div className="flex-1 overflow-y-auto px-3">
               <NavItems onNavigate={() => setOpen(false)} />
             </div>
-            <div className="px-3">
+            <div className="grid gap-2 px-3">
+              <ThemeSwitch />
               <AccountMenu />
             </div>
           </div>
