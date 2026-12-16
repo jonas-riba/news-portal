@@ -5,6 +5,8 @@ import { ApiError, api, type SessionInfo, setCsrfToken, type User } from './api'
 interface AuthState {
   user: User | null
   loading: boolean
+  /** True when the portal has no sign-in (AUTH_MODE=none): no sign-out, no password. */
+  openAccess: boolean
   login: (username: string, password: string) => Promise<void>
   logout: () => Promise<void>
 }
@@ -50,7 +52,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, [qc])
 
   const value = useMemo<AuthState>(
-    () => ({ user: session.data?.user ?? null, loading: session.isPending, login, logout }),
+    () => ({
+      user: session.data?.user ?? null,
+      loading: session.isPending,
+      openAccess: session.data?.auth_mode === 'none',
+      login,
+      logout,
+    }),
     [session.data, session.isPending, login, logout],
   )
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>

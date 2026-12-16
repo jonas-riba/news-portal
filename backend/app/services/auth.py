@@ -23,6 +23,10 @@ from app.models.base import utcnow
 
 log = logging.getLogger(__name__)
 
+# Stored instead of a hash for accounts that have no password (AUTH_MODE=none). It is not an argon2
+# hash, so verify_password never accepts anything for it.
+NO_PASSWORD = "!none"  # noqa: S105 — a marker, not a secret
+
 
 class AuthError(Exception):
     """Login failed (deliberately unspecific)."""
@@ -169,6 +173,12 @@ def ensure_admin(db: Session, settings: Settings) -> str:
     """
     if db.scalar(select(func.count()).select_from(User)):
         return "exists"
+    if settings.admin_initial_password is None and settings.auth_mode == "none":
+        # Without sign-in nobody needs a password; the account still owns sessions, views and read state.
+        db.add(User(username=settings.admin_username.strip(), password_hash=NO_PASSWORD, role=ROLE_ADMIN))
+        db.commit()
+        log.info("administrator created without a password (AUTH_MODE=none)")
+        return "created"
     if settings.admin_initial_password is None:
         log.error("no user exists and ADMIN_INITIAL_PASSWORD is not set — nobody can sign in")
         return "missing-password"
@@ -180,6 +190,21 @@ def ensure_admin(db: Session, settings: Settings) -> str:
     db.commit()
     log.info("initial administrator created", extra={"username": settings.admin_username})
     return "created"
+
+
+def open_access_user(db: Session, settings: Settings) -> User:
+    """The account every visitor uses when AUTH_MODE=none: the configured admin, else any active admin."""
+    user = _find_user(db, settings.admin_username)
+    if user is None or not user.is_active or user.role != ROLE_ADMIN:
+        user = db.scalar(
+            select(User).where(User.role == ROLE_ADMIN, User.is_active.is_(True)).order_by(User.id).limit(1)
+        )
+    if user is None:
+        user = User(username=settings.admin_username.strip(), password_hash=NO_PASSWORD, role=ROLE_ADMIN)
+        db.add(user)
+        db.commit()
+        log.info("administrator created without a password (AUTH_MODE=none)")
+    return user
 
 
 def prune_auth_tables(db: Session) -> None:

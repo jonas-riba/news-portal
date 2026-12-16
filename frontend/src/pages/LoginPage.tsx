@@ -9,7 +9,7 @@ import { ApiError, type AuthProviders, api } from '@/lib/api'
 import { useAuth } from '@/lib/auth'
 
 export function LoginPage() {
-  const { user, login } = useAuth()
+  const { user, loading, login } = useAuth()
   const navigate = useNavigate()
   const location = useLocation()
   const [username, setUsername] = useState('')
@@ -27,6 +27,8 @@ export function LoginPage() {
   })
 
   if (user) return <Navigate to={from} replace />
+  // Without sign-in (AUTH_MODE=none) the session request opens a session itself; don't flash the form.
+  if (loading) return null
 
   async function onSubmit(e: FormEvent) {
     e.preventDefault()

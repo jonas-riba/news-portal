@@ -8,6 +8,8 @@ administration are in the [setup guide](setup-guide.md).
 
 - **Microsoft account**: *Sign in with Microsoft*, if your administrator has given you access.
 - **Local account**: user name and password.
+- **No sign-in**: if your portal is reached through NetBird (or another secured proxy), there is no
+  sign-in page; you go straight to the dashboard as the administrator.
 
 **Dark mode**: use the *System / Light / Dark* switch at the bottom of the menu. *System* follows your
 computer's setting. Each browser remembers its own choice. Printed pages and PDFs always come out light.

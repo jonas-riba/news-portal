@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import logging
 from pathlib import Path
 
 from fastapi import FastAPI, Request
@@ -83,6 +84,11 @@ def _mount_spa(app: FastAPI, static_dir: Path) -> None:
 def create_app(settings: Settings | None = None) -> FastAPI:
     settings = settings or get_settings()
     configure_logging(settings.log_level)
+    if settings.auth_mode == "none":
+        logging.getLogger(__name__).warning(
+            "AUTH_MODE=none: the portal has no sign-in; every visitor is the administrator. "
+            "Make sure only the authenticating proxy can reach the web port."
+        )
     docs = settings.app_env != "production"
     app = FastAPI(
         title="Microsoft Intelligence Portal",

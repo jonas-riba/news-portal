@@ -143,6 +143,18 @@ describe('App', () => {
     expect(screen.getByText('2 in CH/DE/AT')).toBeInTheDocument()
   })
 
+  it('without sign-in (AUTH_MODE=none) offers no sign-out or password change', async () => {
+    serve((url) =>
+      url.endsWith('/api/auth/me') ? [200, { ...SESSION, auth_mode: 'none' }] : url.endsWith('/api/dashboard') ? [200, DASHBOARD] : [404, {}],
+    )
+    const user = userEvent.setup()
+    renderApp('/')
+    await user.click((await screen.findAllByRole('button', { name: 'Account menu' }))[0]!)
+    expect(await screen.findByText(/access is secured by the proxy/)).toBeInTheDocument()
+    expect(screen.queryByRole('menuitem', { name: /Sign out/ })).not.toBeInTheDocument()
+    expect(screen.queryByRole('menuitem', { name: /Change password/ })).not.toBeInTheDocument()
+  })
+
   it('lists news and toggles a bookmark with the CSRF token', async () => {
     const fetchMock = serve((url, init) => {
       if (url.endsWith('/api/auth/me')) return [200, SESSION]

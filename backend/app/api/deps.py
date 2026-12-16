@@ -5,7 +5,7 @@ from __future__ import annotations
 from collections.abc import Iterator
 from typing import Annotated
 
-from fastapi import Depends, HTTPException, Request, status
+from fastapi import Depends, HTTPException, Request, Response, status
 from sqlalchemy.orm import Session
 
 from app.config import Settings, get_settings
@@ -39,8 +39,28 @@ def client_ip(request: Request) -> str | None:
     return request.client.host if request.client else None
 
 
-def get_current_session(request: Request, db: DbDep, settings: SettingsDep) -> UserSession:
+def set_session_cookie(response: Response, token: str, settings: Settings) -> None:
+    response.set_cookie(
+        SESSION_COOKIE,
+        token,
+        max_age=int(settings.session_absolute_hours * 3600),
+        httponly=True,
+        secure=settings.cookie_secure,
+        samesite="lax",
+        path="/",
+    )
+
+
+def get_current_session(request: Request, response: Response, db: DbDep, settings: SettingsDep) -> UserSession:
     sess = auth_service.resolve_session(db, settings, request.cookies.get(SESSION_COOKIE))
+    if sess is None and settings.auth_mode == "none" and request.method in SAFE_METHODS:
+        # No sign-in: the first page load opens a session for the built-in administrator. Sessions
+        # (and their CSRF tokens) are kept so that another website still cannot make changes through
+        # the visitor's browser. A change request without a session is refused below as usual.
+        user = auth_service.open_access_user(db, settings)
+        issued = auth_service.create_session(db, settings, user, client_ip(request), request.headers.get("user-agent"))
+        set_session_cookie(response, issued.token, settings)
+        sess = issued.session
     if sess is None:
         raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Not authenticated")
     if request.method not in SAFE_METHODS and not tokens_equal(request.headers.get(CSRF_HEADER), sess.csrf_token):

@@ -197,3 +197,62 @@ def test_cli_reset_password(client, db, monkeypatch):
     assert cli.main(["reset-password", "admin"]) == 0
     assert client.get("/api/auth/me").status_code == 401  # all sessions revoked
     login(client, password="reset via the cli 42")
+
+
+# --- AUTH_MODE=none (access secured by a proxy such as NetBird) -------------------------------------
+
+
+@pytest.fixture
+def open_access(settings, monkeypatch):
+    monkeypatch.setattr(settings, "auth_mode", "none")
+    return settings
+
+
+def test_open_access_opens_an_admin_session_on_first_load(client, open_access):
+    r = client.get("/api/auth/me")
+    assert r.status_code == 200
+    body = r.json()
+    assert body["user"]["username"] == "admin" and body["user"]["role"] == "admin"
+    assert body["auth_mode"] == "none" and len(body["csrf_token"]) >= 40
+    assert "mip_session=" in r.headers["set-cookie"].lower()
+    # The cookie is reused: no new session per request.
+    assert client.get("/api/system/status").status_code == 200
+    assert "set-cookie" not in client.get("/api/auth/me").headers
+
+
+def test_open_access_still_requires_csrf_for_changes(client, open_access):
+    # Without a session a change request is refused (no session is opened for it) …
+    assert client.post("/api/auth/logout").status_code == 401
+    # … and with one, the CSRF token is still required.
+    csrf = client.get("/api/auth/me").json()["csrf_token"]
+    assert client.post("/api/auth/logout").status_code == 403
+    assert client.post("/api/auth/logout", headers={"X-CSRF-Token": "forged"}).status_code == 403
+    assert client.post("/api/auth/logout", headers={"X-CSRF-Token": csrf}).status_code == 204
+
+
+def test_open_access_has_no_password_or_login_providers(client, open_access):
+    csrf = client.get("/api/auth/me").json()["csrf_token"]
+    r = client.post(
+        "/api/auth/password",
+        json={"current_password": ADMIN_PASSWORD, "new_password": "another long password"},
+        headers={"X-CSRF-Token": csrf},
+    )
+    assert r.status_code == 400
+    assert client.get("/api/auth/providers").json() == {"local": False, "entra": False}
+
+
+def test_open_access_creates_a_passwordless_admin_on_an_empty_database(db, open_access, monkeypatch):
+    db.execute(UserSession.__table__.delete())
+    db.execute(User.__table__.delete())
+    db.commit()
+    monkeypatch.setattr(open_access, "admin_initial_password", None)
+    assert auth_service.ensure_admin(db, open_access) == "created"
+    admin = db.scalar(select(User))
+    assert admin.role == "admin" and admin.password_hash == auth_service.NO_PASSWORD
+    with pytest.raises(auth_service.AuthError):
+        auth_service.authenticate(db, open_access, "admin", "!none", None)
+
+
+def test_login_mode_is_unchanged(client):
+    assert client.get("/api/auth/me").status_code == 401
+    assert client.get("/api/auth/providers").json()["local"] is True

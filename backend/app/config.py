@@ -49,6 +49,10 @@ class Settings(BaseSettings):
     db_pool_size: int = 5
 
     # Authentication
+    # "login": sign-in with username/password (or Microsoft). "none": no sign-in page at all — every
+    # visitor works as the built-in administrator. Only for deployments where an authenticating proxy
+    # (for example NetBird) is the only way to reach the web port.
+    auth_mode: Literal["login", "none"] = "login"
     admin_username: str = "admin"
     admin_initial_password: SecretStr | None = None
     cookie_secure: bool = True

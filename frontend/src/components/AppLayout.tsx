@@ -159,7 +159,7 @@ function Brand() {
 }
 
 function AccountMenu() {
-  const { user, logout } = useAuth()
+  const { user, logout, openAccess } = useAuth()
   const [pwOpen, setPwOpen] = useState(false)
   return (
     <>
@@ -171,21 +171,30 @@ function AccountMenu() {
         </DropdownMenuTrigger>
         <DropdownMenuContent align="start">
           <DropdownMenuLabel>
-            Signed in as {user?.display_name || user?.username}
+            {openAccess ? 'Working as' : 'Signed in as'} {user?.display_name || user?.username}
             <div className="text-xs font-normal text-muted-foreground">
               {user?.role === 'admin' ? 'Administrator' : 'Reader (read-only)'}
               {user?.auth_provider === 'entra' && ' · Microsoft account'}
             </div>
+            {openAccess && (
+              <div className="mt-1 max-w-56 text-xs font-normal text-muted-foreground">
+                No sign-in: access is secured by the proxy in front of the portal.
+              </div>
+            )}
           </DropdownMenuLabel>
-          <DropdownMenuSeparator />
-          {user?.auth_provider !== 'entra' && (
-            <DropdownMenuItem onSelect={() => setPwOpen(true)}>
-              <KeyRound /> Change password
-            </DropdownMenuItem>
+          {!openAccess && (
+            <>
+              <DropdownMenuSeparator />
+              {user?.auth_provider !== 'entra' && (
+                <DropdownMenuItem onSelect={() => setPwOpen(true)}>
+                  <KeyRound /> Change password
+                </DropdownMenuItem>
+              )}
+              <DropdownMenuItem onSelect={() => void logout()}>
+                <LogOut /> Sign out
+              </DropdownMenuItem>
+            </>
           )}
-          <DropdownMenuItem onSelect={() => void logout()}>
-            <LogOut /> Sign out
-          </DropdownMenuItem>
         </DropdownMenuContent>
       </DropdownMenu>
       <ChangePasswordDialog open={pwOpen} onOpenChange={setPwOpen} />

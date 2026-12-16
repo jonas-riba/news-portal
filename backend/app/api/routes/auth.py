@@ -8,7 +8,7 @@ from fastapi import APIRouter, HTTPException, Request, Response, status
 from fastapi.responses import RedirectResponse
 from pydantic import BaseModel, Field
 
-from app.api.deps import SESSION_COOKIE, CurrentSession, DbDep, SettingsDep, client_ip
+from app.api.deps import SESSION_COOKIE, CurrentSession, DbDep, SettingsDep, client_ip, set_session_cookie
 from app.core.security import tokens_equal
 from app.services import auth as auth_service
 from app.services import entra
@@ -38,6 +38,8 @@ def _user_out(u) -> UserOut:  # noqa: ANN001
 class SessionOut(BaseModel):
     user: UserOut
     csrf_token: str
+    # "none": the portal has no sign-in (AUTH_MODE=none) — the UI hides sign-out and password change.
+    auth_mode: str = "login"
 
 
 class PasswordChangeIn(BaseModel):
@@ -53,18 +55,6 @@ def _check_origin(request: Request) -> None:
     host = request.headers.get("x-forwarded-host") or request.headers.get("host")
     if urlsplit(origin).netloc != host:
         raise HTTPException(status.HTTP_403_FORBIDDEN, "Cross-origin request rejected")
-
-
-def _set_cookie(response: Response, token: str, settings: SettingsDep) -> None:
-    response.set_cookie(
-        SESSION_COOKIE,
-        token,
-        max_age=int(settings.session_absolute_hours * 3600),
-        httponly=True,
-        secure=settings.cookie_secure,
-        samesite="lax",
-        path="/",
-    )
 
 
 @router.post("/login", response_model=SessionOut)
@@ -85,8 +75,8 @@ def login(body: LoginIn, request: Request, response: Response, db: DbDep, settin
     if old is not None:
         auth_service.revoke_session(db, old)
     issued = auth_service.create_session(db, settings, user, ip, request.headers.get("user-agent"))
-    _set_cookie(response, issued.token, settings)
-    return SessionOut(user=_user_out(user), csrf_token=issued.csrf_token)
+    set_session_cookie(response, issued.token, settings)
+    return SessionOut(user=_user_out(user), csrf_token=issued.csrf_token, auth_mode=settings.auth_mode)
 
 
 @router.post("/logout", status_code=status.HTTP_204_NO_CONTENT)
@@ -98,12 +88,14 @@ def logout(sess: CurrentSession, response: Response, db: DbDep, settings: Settin
 
 
 @router.get("/me", response_model=SessionOut)
-def me(sess: CurrentSession) -> SessionOut:
-    return SessionOut(user=_user_out(sess.user), csrf_token=sess.csrf_token)
+def me(sess: CurrentSession, settings: SettingsDep) -> SessionOut:
+    return SessionOut(user=_user_out(sess.user), csrf_token=sess.csrf_token, auth_mode=settings.auth_mode)
 
 
 @router.post("/password", status_code=status.HTTP_204_NO_CONTENT)
-def change_password(body: PasswordChangeIn, sess: CurrentSession, db: DbDep) -> Response:
+def change_password(body: PasswordChangeIn, sess: CurrentSession, db: DbDep, settings: SettingsDep) -> Response:
+    if settings.auth_mode == "none":
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, "The portal runs without sign-in (AUTH_MODE=none).")
     if sess.user.auth_provider != "local":
         raise HTTPException(status.HTTP_400_BAD_REQUEST, "This account signs in with Microsoft and has no password.")
     try:
@@ -121,7 +113,7 @@ def change_password(body: PasswordChangeIn, sess: CurrentSession, db: DbDep) -> 
 @router.get("/providers")
 def providers(settings: SettingsDep) -> dict[str, bool]:
     """Which sign-in methods the login page offers (public)."""
-    return {"local": True, "entra": entra.enabled(settings)}
+    return {"local": settings.auth_mode == "login", "entra": settings.auth_mode == "login" and entra.enabled(settings)}
 
 
 def _redirect_uri(request: Request, settings: SettingsDep) -> str:
@@ -186,6 +178,6 @@ def entra_callback(
         auth_service.revoke_session(db, old)
     issued = auth_service.create_session(db, settings, user, ip, request.headers.get("user-agent"))
     r = RedirectResponse(flow.get("next") or "/", status_code=status.HTTP_303_SEE_OTHER)
-    _set_cookie(r, issued.token, settings)
+    set_session_cookie(r, issued.token, settings)
     r.delete_cookie(entra.FLOW_COOKIE, path="/api/auth/entra")
     return r

@@ -60,6 +60,8 @@ export const isAdmin = (u: User | null | undefined) => u?.role === 'admin'
 export interface SessionInfo {
   user: User
   csrf_token: string
+  /** "none": the portal runs without sign-in (AUTH_MODE=none, access secured by a proxy). */
+  auth_mode?: 'login' | 'none'
 }
 
 export interface WorkerInfo {

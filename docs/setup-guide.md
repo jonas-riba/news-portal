@@ -126,7 +126,7 @@ After a change, run `docker compose up -d` (or `./scripts/update-standalone.sh`)
 |---|---|
 | `APP_SECRET_KEY` | Signs sessions and sign-in cookies — long random value (`openssl rand -hex 32`) |
 | `POSTGRES_PASSWORD` | Database password (`openssl rand -hex 24`) |
-| `ADMIN_INITIAL_PASSWORD` | Password of the first administrator (min. 12 characters); only used while no user exists |
+| `ADMIN_INITIAL_PASSWORD` | Password of the first administrator (min. 12 characters); only used while no user exists. Not needed with `AUTH_MODE=none` |
 
 ### General (defaults shown)
 
@@ -181,6 +181,13 @@ and queue intervals) are internal defaults for the Docker setup and do not need 
 | `ANTHROPIC_API_KEY` | – | Enables the option in Settings (off until switched on there) |
 | `AI_SUMMARY_MODEL` | `claude-opus-5-5` | Claude model |
 | `AI_SUMMARIES_PER_RUN` | `20` | Cost cap: maximum articles summarised per run |
+
+### Sign-in ([no-sign-in.md](no-sign-in.md))
+
+| Variable | Default | Purpose |
+|---|---|---|
+| `AUTH_MODE` | `login` | `none` switches the sign-in off: every visitor is the administrator. Only behind an authenticating proxy such as NetBird |
+| `WEB_BIND` | `0.0.0.0` | Standalone: host address the web port listens on. With `AUTH_MODE=none` use `127.0.0.1` or the VM's NetBird address |
 
 ### HTTPS with Caddy, standalone only ([https-standalone.md](https-standalone.md))
 
@@ -428,6 +435,8 @@ when the whole VM is down.
 ## 11. Security notes
 
 - **Exposure**: serve it on the LAN or VPN only. Do not forward it from the internet. Prefer HTTPS.
+- **Without sign-in** (`AUTH_MODE=none`): the proxy in front is the only access control, so the web port
+  must not be reachable past it (`WEB_BIND`, firewall). See [no-sign-in.md](no-sign-in.md).
 - **Secrets**: keep them in `.env` only (`chmod 600`); `.env` is git-ignored. The Teams webhook URL and the client
   secret are credentials.
 - **Microsoft app registration**: read-only permissions only.
@@ -453,6 +462,7 @@ Changes go to `main` only after these pass. The VM deploys from `main`.
 | [user-manual.md](user-manual.md) | Short manual for everyday users: daily routine, search, assessing CVEs, filters |
 | [deployment-standalone.md](deployment-standalone.md) | Installing on a Proxmox VM step by step |
 | [https-standalone.md](https-standalone.md) | HTTPS with Caddy on the VM |
+| [no-sign-in.md](no-sign-in.md) | Running without sign-in behind NetBird or another authenticating proxy |
 | [deployment-coolify.md](deployment-coolify.md) | Deploying with Coolify |
 | [backup-restore.md](backup-restore.md) | Backups, cron, off-site copies, restore and restore test |
 | [notifications.md](notifications.md) | Teams / email digest and the weekly summary |
