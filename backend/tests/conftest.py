@@ -35,23 +35,17 @@ _DB_URL, _SERVER = _start_database()
 os.environ.update(
     {
         "APP_ENV": "test",
-        "APP_SECRET_KEY": "test-secret-key-test-secret-key-0123456789",
         "DATABASE_URL": _DB_URL,
         "POSTGRES_PASSWORD": "unused-in-tests",
-        "ADMIN_USERNAME": "admin",
-        "ADMIN_INITIAL_PASSWORD": "correct horse battery",
-        "COOKIE_SECURE": "false",
         "LOG_LEVEL": "WARNING",
         "STATIC_DIR": tempfile.mkdtemp(prefix="mip-static-"),
         "WORKER_HEARTBEAT_FILE": os.path.join(tempfile.mkdtemp(prefix="mip-hb-"), "hb"),
     }
 )
 
-from app.cli import ensure_admin, migrate  # noqa: E402
+from app.cli import migrate  # noqa: E402
 from app.config import get_settings  # noqa: E402
 from app.db import get_engine, new_session  # noqa: E402
-
-ADMIN_PASSWORD = "correct horse battery"
 
 
 @pytest.fixture(scope="session", autouse=True)
@@ -62,16 +56,13 @@ def _schema() -> Iterator[None]:
 
 
 TABLES = [
-    "users",
     "saved_views",
     "metric_snapshots",
-    "user_sessions",
-    "login_attempts",
     "app_settings",
     "worker_heartbeats",
     "sources",
     "articles",
-    "article_user_state",
+    "article_state",
     "collection_runs",
     "collection_run_steps",
     "vulnerabilities",
@@ -89,10 +80,9 @@ TABLES = [
 
 @pytest.fixture(autouse=True)
 def _clean_tables() -> Iterator[None]:
-    """Every test starts with empty tables plus the bootstrapped admin."""
+    """Every test starts with empty tables."""
     with get_engine().begin() as conn:
         conn.execute(text(f"TRUNCATE {', '.join(TABLES)} RESTART IDENTITY CASCADE"))
-    ensure_admin()
     yield
 
 
@@ -116,11 +106,10 @@ def client():
 
     from app.main import create_app
 
-    with TestClient(create_app(), base_url="http://testserver") as c:
+    # Like the web app, every request carries the portal header (see app/api/deps.py).
+    with TestClient(create_app(), base_url="http://testserver", headers={"X-Portal-Request": "1"}) as c:
         yield c
 
 
-def login(client, username: str = "admin", password: str = ADMIN_PASSWORD) -> str:
-    r = client.post("/api/auth/login", json={"username": username, "password": password})
-    assert r.status_code == 200, r.text
-    return r.json()["csrf_token"]
+# Overrides the client's portal header: a request as another website would send it.
+NO_PORTAL_HEADER = {"X-Portal-Request": ""}

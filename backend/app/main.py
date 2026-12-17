@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import logging
 from pathlib import Path
 
 from fastapi import FastAPI, Request
@@ -12,8 +11,8 @@ from starlette.middleware.base import BaseHTTPMiddleware, RequestResponseEndpoin
 from starlette.responses import Response
 
 from app import __version__
+from app.api.deps import CrossSiteGuard
 from app.api.routes import (
-    auth,
     collection,
     dashboard,
     incidents,
@@ -42,10 +41,6 @@ CSP = (
 
 
 class SecurityHeaders(BaseHTTPMiddleware):
-    def __init__(self, app, settings: Settings) -> None:  # type: ignore[no-untyped-def]
-        super().__init__(app)
-        self.hsts = settings.cookie_secure
-
     async def dispatch(self, request: Request, call_next: RequestResponseEndpoint) -> Response:
         response = await call_next(request)
         h = response.headers
@@ -54,7 +49,7 @@ class SecurityHeaders(BaseHTTPMiddleware):
         h.setdefault("Referrer-Policy", "strict-origin-when-cross-origin")
         h.setdefault("Permissions-Policy", "camera=(), microphone=(), geolocation=()")
         h.setdefault("Content-Security-Policy", CSP)
-        if self.hsts:
+        if request.url.scheme == "https":  # behind an HTTPS proxy (uvicorn runs with --proxy-headers)
             h.setdefault("Strict-Transport-Security", "max-age=31536000")
         if request.url.path.startswith("/api/"):
             h.setdefault("Cache-Control", "no-store")
@@ -84,11 +79,6 @@ def _mount_spa(app: FastAPI, static_dir: Path) -> None:
 def create_app(settings: Settings | None = None) -> FastAPI:
     settings = settings or get_settings()
     configure_logging(settings.log_level)
-    if settings.auth_mode == "none":
-        logging.getLogger(__name__).warning(
-            "AUTH_MODE=none: the portal has no sign-in; every visitor is the administrator. "
-            "Make sure only the authenticating proxy can reach the web port."
-        )
     docs = settings.app_env != "production"
     app = FastAPI(
         title="Microsoft Intelligence Portal",
@@ -97,9 +87,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         redoc_url=None,
         openapi_url="/api/openapi.json" if docs else None,
     )
-    app.add_middleware(SecurityHeaders, settings=settings)
+    app.add_middleware(SecurityHeaders)
+    app.add_middleware(CrossSiteGuard)
     app.include_router(system.router)
-    app.include_router(auth.router)
     app.include_router(dashboard.router)
     app.include_router(news.router)
     app.include_router(sources.router)

@@ -52,13 +52,13 @@ def validate_policy(data: dict[str, Any]) -> dict[str, Any]:
     return out
 
 
-def save_policy(db: Session, data: dict[str, Any], user_id: int | None) -> dict[str, Any]:
+def save_policy(db: Session, data: dict[str, Any]) -> dict[str, Any]:
     policy = validate_policy(data)
     row = db.get(AppSetting, KEY)
     if row is None:
-        db.add(AppSetting(key=KEY, value=policy, updated_by=user_id))
+        db.add(AppSetting(key=KEY, value=policy))
     else:
-        row.value, row.updated_by = policy, user_id
+        row.value = policy
     return policy
 
 

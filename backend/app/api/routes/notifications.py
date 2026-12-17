@@ -8,7 +8,7 @@ from typing import Any, Literal
 from fastapi import APIRouter, HTTPException, status
 from pydantic import BaseModel, Field
 
-from app.api.deps import CurrentUser, DbDep, SettingsDep
+from app.api.deps import DbDep, SettingsDep
 from app.notify import service
 
 router = APIRouter(prefix="/api/notifications", tags=["notifications"])
@@ -39,14 +39,14 @@ def _state(db, settings) -> dict[str, Any]:
 
 
 @router.get("")
-def get_notifications(_: CurrentUser, db: DbDep, settings: SettingsDep) -> dict[str, Any]:
+def get_notifications(db: DbDep, settings: SettingsDep) -> dict[str, Any]:
     return _state(db, settings)
 
 
 @router.put("")
-def put_notifications(body: NotificationConfig, user: CurrentUser, db: DbDep, settings: SettingsDep) -> dict[str, Any]:
+def put_notifications(body: NotificationConfig, db: DbDep, settings: SettingsDep) -> dict[str, Any]:
     try:
-        service.save_config(db, body.model_dump(), user.id)
+        service.save_config(db, body.model_dump())
     except ValueError as e:
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, str(e)) from e
     db.commit()
@@ -54,13 +54,13 @@ def put_notifications(body: NotificationConfig, user: CurrentUser, db: DbDep, se
 
 
 @router.get("/preview")
-def preview(_: CurrentUser, db: DbDep, settings: SettingsDep) -> dict[str, Any]:
+def preview(db: DbDep, settings: SettingsDep) -> dict[str, Any]:
     d = service.preview(db, tz=settings.scheduler_timezone)
     return {**asdict(d), "headline": d.headline(), "empty": d.empty}
 
 
 @router.post("/test")
-def test(_: CurrentUser, db: DbDep, settings: SettingsDep) -> dict[str, Any]:
+def test(db: DbDep, settings: SettingsDep) -> dict[str, Any]:
     results = service.send_test(db, settings)
     if not results:
         raise HTTPException(
@@ -70,7 +70,7 @@ def test(_: CurrentUser, db: DbDep, settings: SettingsDep) -> dict[str, Any]:
 
 
 @router.post("/weekly")
-def send_weekly_now(_: CurrentUser, db: DbDep, settings: SettingsDep) -> dict[str, Any]:
+def send_weekly_now(db: DbDep, settings: SettingsDep) -> dict[str, Any]:
     """Send the weekly summary now (does not change when the scheduled one goes out)."""
     results = service.send_weekly(db, settings)
     if not results:

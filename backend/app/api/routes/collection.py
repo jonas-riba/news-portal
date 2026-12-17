@@ -10,7 +10,7 @@ from pydantic import BaseModel
 from sqlalchemy import select
 from sqlalchemy.orm import selectinload
 
-from app.api.deps import CurrentUser, DbDep
+from app.api.deps import DbDep
 from app.collection.runner import RunAlreadyActive, enqueue_run
 from app.models import CollectionRun
 
@@ -58,13 +58,13 @@ def _out(r: CollectionRun, with_steps: bool) -> RunOut:
 
 
 @router.get("/runs", response_model=list[RunOut])
-def list_runs(_: CurrentUser, db: DbDep, limit: int = Query(default=30, ge=1, le=200)) -> list[RunOut]:
+def list_runs(db: DbDep, limit: int = Query(default=30, ge=1, le=200)) -> list[RunOut]:
     runs = db.scalars(select(CollectionRun).order_by(CollectionRun.id.desc()).limit(limit)).all()
     return [_out(r, False) for r in runs]
 
 
 @router.get("/runs/{run_id}", response_model=RunOut)
-def get_run(run_id: int, _: CurrentUser, db: DbDep) -> RunOut:
+def get_run(run_id: int, db: DbDep) -> RunOut:
     run = db.scalar(select(CollectionRun).options(selectinload(CollectionRun.steps)).where(CollectionRun.id == run_id))
     if run is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Run not found")
@@ -72,10 +72,10 @@ def get_run(run_id: int, _: CurrentUser, db: DbDep) -> RunOut:
 
 
 @router.post("/runs", response_model=RunOut, status_code=status.HTTP_202_ACCEPTED)
-def trigger_run(user: CurrentUser, db: DbDep) -> RunOut:
+def trigger_run(db: DbDep) -> RunOut:
     """Queue a manual collection; the worker picks it up within its poll interval."""
     try:
-        run = enqueue_run(db, "manual", user.id)
+        run = enqueue_run(db, "manual")
     except RunAlreadyActive as e:
         raise HTTPException(status.HTTP_409_CONFLICT, f"Collection run #{e.run.id} is already {e.run.status}") from None
     return _out(run, False)

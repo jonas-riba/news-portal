@@ -18,7 +18,6 @@ from app.models import (
 from app.models.base import utcnow
 from app.services.attention import attention
 
-from .conftest import login
 from .test_insights import _matched
 
 
@@ -102,7 +101,6 @@ def test_incident_list_shows_duplicates_under_the_main_report(client, db):
     _report(db, "news", 1, "Muster", days_ago=1)
     link_duplicates(db)
     db.commit()
-    login(client)
     page = client.get("/api/incidents").json()
     assert page["total"] == 1
     (item,) = page["items"]
@@ -114,7 +112,7 @@ def test_incident_list_shows_duplicates_under_the_main_report(client, db):
 
 def test_assignment_set_list_filter_and_remove(client, db):
     _matched(db)
-    h = {"X-CSRF-Token": login(client)}
+    h: dict[str, str] = {}
     r = client.put(
         "/api/vulnerabilities/CVE-2026-2000/assignment",
         headers=h,
@@ -128,7 +126,6 @@ def test_assignment_set_list_filter_and_remove(client, db):
     assert item["assignment"]["owner"] == "Anna Muster"
     assert client.get("/api/vulnerabilities/owners").json() == ["Anna Muster"]
     assert client.get("/api/vulnerabilities", params={"owner": "anna muster"}).json()["total"] == 1
-    assert client.get("/api/vulnerabilities", params={"mine": "true"}).json()["total"] == 0
     csv = client.get("/api/vulnerabilities/export.csv").text.splitlines()
     assert "Owner" in csv[0] and "Ticket" in csv[0] and "INC-42" in csv[1]
 
@@ -136,7 +133,7 @@ def test_assignment_set_list_filter_and_remove(client, db):
     assert client.post(
         "/api/vulnerabilities/assignment", headers=h, json={"cve_ids": ["CVE-2026-2000"], "owner": "admin"}
     ).json() == {"updated": 1}
-    assert client.get("/api/vulnerabilities", params={"mine": "true"}).json()["total"] == 1
+    assert client.get("/api/vulnerabilities", params={"owner": "Admin"}).json()["total"] == 1
     row = db.scalar(select(VulnerabilityAssignment))
     db.refresh(row)
     assert (row.owner, row.ticket) == ("admin", "INC-42")
@@ -156,7 +153,6 @@ def test_priority_focus_limits_the_list(client, db):
     v = _matched(db)
     v.severity, v.exploited, v.is_kev, v.epss_score = "medium", False, False, 0.01
     db.commit()
-    login(client)
     assert client.get("/api/vulnerabilities", params={"focus": "priority"}).json()["total"] == 0
     assert client.get("/api/vulnerabilities", params={"focus": "all"}).json()["total"] == 1
     v.epss_score = 0.5
@@ -166,7 +162,7 @@ def test_priority_focus_limits_the_list(client, db):
 
 
 def test_collection_health_endpoint(client, db):
-    r = client.get("/api/health/collection")  # public, no login
+    r = client.get("/api/health/collection")
     assert r.status_code == 503 and any("worker offline" in p for p in r.json()["problems"])
 
     db.add(
@@ -199,12 +195,9 @@ def test_collection_health_endpoint(client, db):
 
 
 def test_attention_mine_versions_and_tenant_flag(db):
-    from app.models import User
-
     settings = get_settings()
     _matched(db)  # a potential match on a product without deployed versions
-    admin = db.scalar(select(User).where(User.username == "admin"))
-    a = attention(db, settings, admin.id)
+    a = attention(db, settings, me="admin")
     assert a["tenant_configured"] is False
     versions = next(i for i in a["items"] if i["key"] == "versions")
     assert versions["count"] == 1 and versions["href"] == "/products"
@@ -217,5 +210,15 @@ def test_attention_mine_versions_and_tenant_flag(db):
     vuln = db.scalar(select(Vulnerability))
     db.add(VulnerabilityAssignment(vulnerability_id=vuln.id, owner="Admin", ticket=""))
     db.commit()
-    mine = next(i for i in attention(db, settings, admin.id)["items"] if i["key"] == "mine")
+    mine = next(i for i in attention(db, settings, me=" admin ")["items"] if i["key"] == "mine")
     assert mine["count"] == 1 and "mine=true" in mine["href"]
+    # without a name set in this browser there is no "assigned to you"
+    assert not any(i["key"] == "mine" for i in attention(db, settings)["items"])
+    # the API passes the name through
+    from fastapi.testclient import TestClient
+
+    from app.main import create_app
+
+    with TestClient(create_app()) as c:
+        items = c.get("/api/dashboard/attention", params={"me": "Admin"}).json()["items"]
+        assert any(i["key"] == "mine" for i in items)

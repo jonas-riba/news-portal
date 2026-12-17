@@ -1,4 +1,4 @@
-"""M9 hardening: every API route needs a session, third-party links are restricted to http(s)."""
+"""M9 hardening: other websites cannot make changes, third-party links are restricted to http(s)."""
 
 from datetime import UTC, datetime
 
@@ -12,13 +12,7 @@ from app.news.ingest import ingest_items
 from app.news.text import is_web_url
 from app.vulns.derive import derive
 
-PUBLIC = {
-    ("GET", "/api/health/live"),
-    ("GET", "/api/health/ready"),
-    ("GET", "/api/health/collection"),  # for scripts/healthcheck.sh: operational state only, no data
-    ("POST", "/api/auth/login"),
-    ("GET", "/api/auth/providers"),  # which sign-in buttons the login page shows
-}
+SAFE = {"GET", "HEAD", "OPTIONS"}
 
 
 def _api_routes(app):
@@ -29,27 +23,45 @@ def _api_routes(app):
                 yield method.upper(), path
 
 
-def test_every_api_route_requires_a_session(client):
+def _url(path: str) -> str:
+    url = path.replace("{", "").replace("}", "")  # path params become literal ids; the guard runs first
+    return "/".join("1" if part.endswith("_id") or part == "id" else part for part in url.split("/"))
+
+
+def test_no_sign_in_routes_remain(client):
+    paths = {p for _, p in _api_routes(client.app)}
+    assert not any(p.startswith("/api/auth") for p in paths)
+    assert client.get("/api/system/status").status_code == 200  # no session needed
+
+
+def test_every_change_route_refuses_other_websites(client):
     checked = 0
     for method, path in _api_routes(client.app):
-        if (method, path) in PUBLIC:
+        if method in SAFE:
             continue
-        url = path.replace("{", "").replace("}", "")  # path params become literal ids; auth runs first
-        url = "/".join("1" if part.endswith("_id") or part == "id" else part for part in url.split("/"))
-        r = client.request(method, url, json={})
-        assert r.status_code in (401, 403), f"{method} {path} answered {r.status_code} without a session"
+        # no portal header (an HTML form or a simple cross-site fetch)
+        r = client.request(method, _url(path), json={}, headers={"X-Portal-Request": ""})
+        assert r.status_code == 403, f"{method} {path} answered {r.status_code} without the portal header"
+        # the header, but from another site
+        r = client.request(method, _url(path), json={}, headers={"Origin": "https://evil.example"})
+        assert r.status_code == 403, f"{method} {path} answered {r.status_code} for another origin"
+        r = client.request(method, _url(path), json={}, headers={"Sec-Fetch-Site": "cross-site"})
+        assert r.status_code == 403, f"{method} {path} answered {r.status_code} for a cross-site fetch"
         checked += 1
-    assert checked > 20
+    assert checked > 15
 
 
-def test_state_changing_requests_need_csrf_token(client):
-    from .conftest import login
+def test_same_origin_changes_are_accepted(client):
+    headers = {"Origin": "http://testserver", "Sec-Fetch-Site": "same-origin"}
+    assert client.post("/api/collection/runs", headers=headers).status_code == 202
 
-    login(client)
-    r = client.post("/api/collection/runs", headers={"X-CSRF-Token": "wrong"})
-    assert r.status_code == 403
-    r = client.post("/api/collection/runs")
-    assert r.status_code == 403
+
+def test_hsts_only_over_https(client):
+    assert "strict-transport-security" not in client.get("/api/health/live").headers
+    from fastapi.testclient import TestClient
+
+    with TestClient(client.app, base_url="https://testserver") as c:  # what uvicorn reports behind HTTPS
+        assert "max-age" in c.get("/api/health/live").headers.get("strict-transport-security", "")
 
 
 @pytest.mark.parametrize(

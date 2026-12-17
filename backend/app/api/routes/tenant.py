@@ -10,13 +10,12 @@ from fastapi import APIRouter, HTTPException, Query, status
 from pydantic import BaseModel
 from sqlalchemy import Select, func, or_, select
 
-from app.api.deps import CurrentUser, DbDep, SettingsDep
+from app.api.deps import DbDep, SettingsDep
 from app.collectors.http import Fetcher, FetchError
 from app.integrations import tenant
 from app.integrations.microsoft import DEFENDER, DEFENDER_SCOPE, GRAPH, GRAPH_SCOPE, MicrosoftClient
 from app.models import DeviceExposure, Product, TenantItem
 from app.models.base import utcnow
-from app.services import entra
 
 router = APIRouter(prefix="/api/tenant", tags=["tenant"])
 
@@ -68,15 +67,13 @@ def tenant_summary(db, now: datetime | None = None) -> dict[str, Any]:  # noqa: 
 
 
 @router.get("/status")
-def get_status(_: CurrentUser, db: DbDep, settings: SettingsDep) -> dict[str, Any]:
+def get_status(db: DbDep, settings: SettingsDep) -> dict[str, Any]:
     intune_products = db.scalar(select(func.count()).select_from(Product).where(Product.version_source == "intune"))
     exposure_at = db.scalar(select(func.max(DeviceExposure.updated_at)))
     return {
         "configured": settings.microsoft_configured,
         "tenant_id": settings.ms_tenant_id,
         "client_id": settings.ms_client_id,
-        "entra_login": entra.enabled(settings),
-        "entra_roles": {"admin": settings.entra_admin_role, "reader": settings.entra_reader_role},
         "switches": tenant.load_switches(db),
         "intune_products": intune_products or 0,
         "defender_synced_at": exposure_at,
@@ -92,14 +89,14 @@ class SwitchesIn(BaseModel):
 
 
 @router.put("/switches")
-def put_switches(body: SwitchesIn, user: CurrentUser, db: DbDep) -> dict[str, bool]:
-    out = tenant.save_switches(db, body.model_dump(exclude_none=True), user.id)
+def put_switches(body: SwitchesIn, db: DbDep) -> dict[str, bool]:
+    out = tenant.save_switches(db, body.model_dump(exclude_none=True))
     db.commit()
     return out
 
 
 @router.post("/test")
-def test_connection(_: CurrentUser, db: DbDep, settings: SettingsDep) -> dict[str, Any]:
+def test_connection(db: DbDep, settings: SettingsDep) -> dict[str, Any]:
     """Token + one small read per enabled integration; reports each permission separately."""
     if not settings.microsoft_configured:
         raise HTTPException(status.HTTP_409_CONFLICT, "MS_TENANT_ID, MS_CLIENT_ID and MS_CLIENT_SECRET are not set.")
@@ -171,7 +168,6 @@ def _filtered_items(
 
 @router.get("/items")
 def list_items(
-    _: CurrentUser,
     db: DbDep,
     settings: SettingsDep,
     kind: Literal["issue", "message"] = "issue",
@@ -200,7 +196,7 @@ def list_items(
 
 
 @router.get("/items/{item_id}")
-def get_item(item_id: int, _: CurrentUser, db: DbDep) -> dict[str, Any]:
+def get_item(item_id: int, db: DbDep) -> dict[str, Any]:
     i = db.get(TenantItem, item_id)
     if i is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Not found")
@@ -208,7 +204,7 @@ def get_item(item_id: int, _: CurrentUser, db: DbDep) -> dict[str, Any]:
 
 
 @router.get("/facets")
-def facets(_: CurrentUser, db: DbDep, kind: Literal["issue", "message"] = "issue") -> dict[str, Any]:
+def facets(db: DbDep, kind: Literal["issue", "message"] = "issue") -> dict[str, Any]:
     services = db.execute(
         select(func.unnest(TenantItem.services).label("s"), func.count())
         .where(TenantItem.kind == kind)

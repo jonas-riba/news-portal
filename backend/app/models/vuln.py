@@ -183,7 +183,6 @@ class VulnerabilityTriage(Base):
     # State when the decision was made: {"is_kev", "exploited", "severity", "product_ids"} — used to
     # reopen a decision automatically when the situation gets worse.
     snapshot: Mapped[dict[str, Any]] = mapped_column(JSONB, default=dict)
-    updated_by: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"))
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
 
@@ -195,10 +194,9 @@ class VulnerabilityAssignment(Base):
     vulnerability_id: Mapped[int] = mapped_column(
         ForeignKey("vulnerabilities.id", ondelete="CASCADE"), primary_key=True
     )
-    # A name, not a user account: most installations have one local account, the work is done by several people.
+    # A name: the portal has no user accounts.
     owner: Mapped[str] = mapped_column(String(100), default="", server_default="")
     ticket: Mapped[str] = mapped_column(String(300), default="", server_default="")
-    updated_by: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"))
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
     __table_args__ = (Index("ix_vulnerability_assignments_owner_lower", func.lower(owner)),)
@@ -213,7 +211,6 @@ class PatchRollout(Base):
     release: Mapped[str] = mapped_column(String(16), index=True)
     product_id: Mapped[int] = mapped_column(ForeignKey("products.id", ondelete="CASCADE"))
     done_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
-    done_by: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"))
     note: Mapped[str] = mapped_column(String(300), default="", server_default="")
 
     __table_args__ = (UniqueConstraint("release", "product_id", name="uq_patch_rollouts_release_product"),)

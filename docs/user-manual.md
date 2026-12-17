@@ -4,18 +4,18 @@ The Microsoft Intelligence Portal collects Microsoft news, vulnerabilities and c
 and shows what matters for **your** products. This page explains how to use it. Installation and
 administration are in the [setup guide](setup-guide.md).
 
-## Sign in
+## Getting in
 
-- **Microsoft account**: *Sign in with Microsoft*, if your administrator has given you access.
-- **Local account**: user name and password.
-- **No sign-in**: if your portal is reached through NetBird (or another secured proxy), there is no
-  sign-in page; you go straight to the dashboard as the administrator.
+There is no sign-in: you open the portal through NetBird (or your VPN) and land on the dashboard.
+Everyone who can reach it can use all of it.
+
+**Your name**: set it once under *Settings → Your name* (or click *Set your name* in the menu). The browser
+remembers it. It is used for *Me* when you assign a CVE, for *My items* and for *assigned to you*.
 
 **Dark mode**: use the *System / Light / Dark* switch at the bottom of the menu. *System* follows your
 computer's setting. Each browser remembers its own choice. Printed pages and PDFs always come out light.
 
-**Readers** can see everything and keep their own read marks, bookmarks and saved views. Only
-**administrators** can change assessments, products, sources and settings.
+Read marks, bookmarks and saved views are **shared**: what a colleague marks as read is read for you too.
 
 ## Your daily five minutes
 
@@ -81,7 +81,7 @@ link (*Me* fills in your name). **My items** shows the CVEs assigned to you.
 **Many at once:** tick several rows. In the bar that appears, choose the new status (or *Keep status*), an
 owner and/or a note, and click *Apply*.
 
-**Priorities:** sort by *Highest risk first*. The **due date** comes from the remediation policy (defaults; an administrator can change them):
+**Priorities:** sort by *Highest risk first*. The **due date** comes from the remediation policy (defaults; you can change them in Settings):
 - exploited: 7 days;
 - critical: 14 days;
 - high: 30 days;
@@ -98,7 +98,7 @@ ticket or chat.
 | Page | Use it for |
 |---|---|
 | **Microsoft News** | New articles, tagged by product and rated by importance. *Mark all shown as read* clears the list; bookmark what you want to keep |
-| **Patch Tuesday** | One Microsoft monthly release: affected products and KB numbers. **Rollout checklist**: an administrator ticks a product once the update is deployed; its CVEs are then marked patched (a CVE that affects several products once all are ticked). A reminder appears in *Needs attention* if the release is still incomplete after a week |
+| **Patch Tuesday** | One Microsoft monthly release: affected products and KB numbers. **Rollout checklist**: tick a product once the update is deployed; its CVEs are then marked patched (a CVE that affects several products once all are ticked). A reminder appears in *Needs attention* if the release is still incomplete after a week |
 | **Cyberattacks** | Data breaches, ransomware claims and attack reports. *DACH only* shows Switzerland, Germany and Austria. Ransomware entries are **claims by criminals, not confirmed**. One attack reported by several sources appears once; *Also reported by* links the other reports |
 | **Microsoft 365 Tenant** | Service incidents and Message center posts for your own tenant (only shown when a tenant is connected) |
 | **Trends** | Is the open risk going down? New vs closed per week or month |
@@ -109,8 +109,8 @@ ticket or chat.
 - **Filters stay in the address**: bookmark a filtered list or send the link to a colleague.
 - **Time frame**: every list has one. Choose a preset (*Last 7 days*, *Last quarter*, …) or *Custom range…*.
   Presets move with the calendar; a custom range stays fixed.
-- **Saved views**: *Views → Save current filters…* keeps a filter combination under a name. Only you see your
-  views.
+- **Saved views**: *Views → Save current filters…* keeps a filter combination under a name. Everyone sees the
+  saved views.
 - **Export**: on Security and Cyberattacks, *Export* downloads the current list as a CSV file. Excel opens it
   directly.
 
@@ -118,8 +118,8 @@ ticket or chat.
 
 | You see | Meaning |
 |---|---|
-| *The last collection run failed* in Needs attention | The last scheduled run had a problem. An administrator checks *Collection History* |
-| A CVE for a product you do not use | An administrator removes the product or corrects its versions under *Monitored Products*, or you mark the CVE *Not affected* |
-| A CVE marked *potential* although you are on the latest version | An administrator enters your deployed version under *Monitored Products*. Matches then become exact |
+| *The last collection run failed* in Needs attention | The last scheduled run had a problem. Check *Collection History* |
+| A CVE for a product you do not use | Remove the product or correct its versions under *Monitored Products*, or you mark the CVE *Not affected* |
+| A CVE marked *potential* although you are on the latest version | Enter your deployed version under *Monitored Products*. Matches then become exact |
 | The same attack twice | The reports name the organisation too differently (or are more than a week apart) to be recognised as one; each entry links to its own source |
 | A source marked *broken* or *quiet* | It has failed for days, or delivered nothing new for two months. The Sources page says what to do (new address or disable) |

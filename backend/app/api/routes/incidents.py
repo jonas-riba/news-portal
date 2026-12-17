@@ -11,7 +11,7 @@ from pydantic import BaseModel
 from sqlalchemy import Select, func, or_, select
 
 from app.api.csvexport import EXPORT_LIMIT, csv_response
-from app.api.deps import CurrentUser, DbDep, SettingsDep
+from app.api.deps import DbDep, SettingsDep
 from app.models import Incident, Source
 from app.models.base import utcnow
 
@@ -182,7 +182,6 @@ class IncidentFilters:
 
 @router.get("", response_model=IncidentPage)
 def list_incidents(
-    _: CurrentUser,
     db: DbDep,
     f: IncidentFilters = Depends(),
     page: int = Query(default=1, ge=1, le=10_000),
@@ -197,7 +196,7 @@ def list_incidents(
 
 
 @router.get("/export.csv")
-def export_incidents(_: CurrentUser, db: DbDep, f: IncidentFilters = Depends()) -> Response:
+def export_incidents(db: DbDep, f: IncidentFilters = Depends()) -> Response:
     rows = db.execute(f.stmt.limit(EXPORT_LIMIT)).all()
     also = also_reported(db, [i.id for i, _ in rows])
     header = [
@@ -238,7 +237,7 @@ def export_incidents(_: CurrentUser, db: DbDep, f: IncidentFilters = Depends()) 
 
 
 @router.get("/facets")
-def facets(_: CurrentUser, db: DbDep) -> dict[str, object]:
+def facets(db: DbDep) -> dict[str, object]:
     def counts(col, limit: int = 40) -> list[dict[str, object]]:
         rows = db.execute(
             select(col, func.count())

@@ -1,12 +1,10 @@
 import { type ComponentType, type ReactNode, Suspense, lazy } from 'react'
-import { Navigate, Route, Routes, useLocation } from 'react-router'
+import { Navigate, Route, Routes } from 'react-router'
 import { AppLayout } from '@/components/AppLayout'
-import { useAuth } from '@/lib/auth'
 import { useThemeSync } from '@/lib/theme'
 import { DashboardPage } from '@/pages/DashboardPage'
-import { LoginPage } from '@/pages/LoginPage'
 
-// Dashboard and login are the first screens and stay in the main bundle; every other page is loaded
+// The dashboard is the first screen and stays in the main bundle; every other page is loaded
 // on first visit, which keeps the initial download small.
 function page<K extends string>(load: () => Promise<Record<K, ComponentType>>, name: K) {
   return lazy(() => load().then((m) => ({ default: m[name] })))
@@ -31,17 +29,8 @@ function PageLoading() {
   )
 }
 
-function RequireAuth({ children }: { children: ReactNode }) {
-  const { user, loading } = useAuth()
-  const location = useLocation()
-  if (loading) {
-    return (
-      <div className="flex min-h-dvh items-center justify-center text-sm text-muted-foreground" role="status">
-        Loading…
-      </div>
-    )
-  }
-  if (!user) return <Navigate to="/login" replace state={{ from: location.pathname + location.search }} />
+// No sign-in: access is secured by the proxy in front of the portal.
+function Page({ children }: { children: ReactNode }) {
   return (
     <AppLayout>
       <Suspense fallback={<PageLoading />}>{children}</Suspense>
@@ -49,7 +38,7 @@ function RequireAuth({ children }: { children: ReactNode }) {
   )
 }
 
-const protectedRoutes: { path: string; element: ReactNode }[] = [
+const routes: { path: string; element: ReactNode }[] = [
   { path: '/', element: <DashboardPage /> },
   { path: '/news', element: <NewsPage /> },
   { path: '/security', element: <SecurityPage /> },
@@ -68,9 +57,8 @@ export function App() {
   useThemeSync()
   return (
     <Routes>
-      <Route path="/login" element={<LoginPage />} />
-      {protectedRoutes.map((r) => (
-        <Route key={r.path} path={r.path} element={<RequireAuth>{r.element}</RequireAuth>} />
+      {routes.map((r) => (
+        <Route key={r.path} path={r.path} element={<Page>{r.element}</Page>} />
       ))}
       <Route path="*" element={<Navigate to="/" replace />} />
     </Routes>

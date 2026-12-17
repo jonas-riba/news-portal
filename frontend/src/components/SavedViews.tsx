@@ -20,7 +20,7 @@ export function viewQuery(params: URLSearchParams): string {
   return new URLSearchParams(entries).toString()
 }
 
-/** Per-user named filter combinations for a list page (stored on the server, works for readers too). */
+/** Named filter combinations for a list page (stored on the server, shared by everyone using the portal). */
 export function SavedViews({ page }: { page: SavedViewPage }) {
   const qc = useQueryClient()
   const [params, setParams] = useSearchParams()

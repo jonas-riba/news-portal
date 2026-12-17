@@ -13,24 +13,23 @@ Repeat after larger changes and at least every few months (dependency audit: mon
 
 ## Threat model in short
 
-Single-tenant, admin-only portal. Assets: the admin account, the product inventory (reveals the software
-estate), the collected data. Attack surface: the login and API, and **third-party content** pulled daily
+Single-tenant team portal **without sign-in**: access control is the network path in front of it (NetBird,
+VPN, firewall, `WEB_BIND`). Assets: the product inventory (reveals the software estate), assessments, the
+collected data. Attack surface: the API for anyone who reaches the port, other websites driving a user's
+browser (cross-site requests), and **third-party content** pulled daily
 from ~17 external sources (feeds, MSRC, NVD, KEV, HIBP, ransomware.live) — that content is untrusted.
 
 ## Controls (verified by tests unless noted)
 
 | Area | Control | Where / test |
 | --- | --- | --- |
-| Authentication | Argon2id hashes, minimum password length, session tokens stored as HMAC only, idle + absolute expiry, other sessions revoked on password change, all on CLI reset | `app/core/security.py`, `test_auth.py` |
-| Brute force | Login throttling per username and per IP, generic error message | `test_auth.py` |
-| Authorisation | Every `/api/*` operation except health and login requires a session — enumerated from the OpenAPI schema so new routes are covered automatically | `test_hardening.py::test_every_api_route_requires_a_session` |
-| CSRF | `X-CSRF-Token` header bound to the session on every state-changing request, Origin check on login (login CSRF), `SameSite=Lax` cookie | `test_auth.py`, `test_hardening.py` |
-| Cookies | `HttpOnly`, `Secure` (default in production; `false` only in the LAN standalone overlay), `SameSite=Lax` | `app/api/routes/auth.py` |
+| Access | No accounts in the portal; the proxy / network in front decides who reaches it. Standalone: `WEB_BIND` limits the listening address | [no-sign-in.md](no-sign-in.md) (operator check) |
+| Cross-site requests | Every state-changing `/api/` request needs `X-Portal-Request: 1` (forces a CORS pre-flight; forms cannot send it), `Sec-Fetch-Site` same-origin/none when sent, and a matching `Origin` — enumerated from the OpenAPI schema so new routes are covered automatically | `app/api/deps.py`, `test_hardening.py::test_every_change_route_refuses_other_websites` |
 | Headers | CSP (`script-src 'self'`; `style-src` needs `'unsafe-inline'` for Radix positioning), `X-Frame-Options: DENY`, `nosniff`, Referrer-Policy, Permissions-Policy, HSTS when served over HTTPS | `app/main.py`, `test_web.py` |
 | XSS from feeds | Third-party text is stored as plain text (HTML → text) and rendered by React (escaped); no `dangerouslySetInnerHTML` | code review |
 | Malicious links in feeds | Only absolute `http(s)` URLs are stored (articles, incidents, references, patch links); the UI also passes every data link through `safeHref`; external links use `rel="noreferrer noopener"` | `test_hardening.py` (`javascript:`, `data:`, relative) |
 | Outbound requests | https only — enforced for **every** request including each redirect hop (max 5); timeouts, size caps (25 MB, 96 MB for MSRC), per-host rate limit, retries with backoff | `app/collectors/http.py`, `test_hardening.py`, `test_fetcher.py` |
-| Source URLs (SSRF) | Only the admin can add sources; URLs must be `https://`. Requests to internal hosts are not blocked — acceptable for a single-admin tool, revisit if more users get write access | accepted risk |
+| Source URLs (SSRF) | Anyone with access can add sources; URLs must be `https://`. Requests to internal hosts are not blocked — acceptable while only trusted people reach the portal | accepted risk |
 | SQL injection | SQLAlchemy expressions / bound parameters only; `ILIKE` patterns are parameters | code review |
 | Secrets | Only in `.env` (git-ignored) / Coolify variables; `${VAR:?}` makes missing secrets fail the deploy; `SecretStr` keeps them out of logs and reprs; no secrets in the image | `.gitignore`, `docker-compose.yml` |
 | Container | Non-root user (uid 10001), no published DB port, `init`, healthchecks, log rotation | `Dockerfile`, `docker-compose.yml` |
@@ -41,11 +40,12 @@ from ~17 external sources (feeds, MSRC, NVD, KEV, HIBP, ransomware.live) — tha
 
 ## Accepted risks / recommendations
 
-- **LAN standalone mode serves plain HTTP** (cookies not `Secure`). Fine on a trusted LAN; never forward
-  the port to the internet — put Coolify/Traefik or another TLS proxy in front first.
-- **No MFA.** Mitigated by throttling and strong passwords; if the portal is ever reachable from the
-  internet, add an identity-aware proxy (e.g. Cloudflare Access, Authentik) in front.
-- **Backups contain password hashes and session data** — store them like credentials (see
+- **No sign-in, no audit of who changed what.** Everyone who reaches the portal can change everything;
+  the CVE history records what changed when, not by whom. Acceptable for a small trusted team behind
+  NetBird. Never expose the port beyond the proxy; the operator verifies this (no-sign-in.md, step 3).
+- **Plain HTTP on the standalone VM** is fine when only reached through NetBird (encrypted tunnel);
+  otherwise use the Caddy overlay ([https-standalone.md](https-standalone.md)).
+- **Backups contain the inventory and assessments** — keep them confidential (see
   [backup-restore.md](backup-restore.md)).
 - **Third-party claims**: ransomware leak-site data is published by criminals and can be false; the UI
   says so on every entry and on the page.

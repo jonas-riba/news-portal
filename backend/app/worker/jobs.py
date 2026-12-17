@@ -11,7 +11,6 @@ from apscheduler.triggers.interval import IntervalTrigger
 from app.collection.runner import RunAlreadyActive, enqueue_run, process_queue
 from app.config import Settings
 from app.db import session_scope
-from app.services.auth import prune_auth_tables
 
 log = logging.getLogger(__name__)
 
@@ -29,12 +28,6 @@ class _QueuePollSkipFilter(logging.Filter):
 
 
 _SKIP_FILTER = _QueuePollSkipFilter()
-
-
-def housekeeping() -> None:
-    with session_scope() as db:
-        prune_auth_tables(db)
-    log.info("housekeeping finished")
 
 
 def daily_collection() -> None:
@@ -67,10 +60,3 @@ def register_jobs(scheduler: BaseScheduler, settings: Settings) -> None:
             **common,
         )
     scheduler.add_job(run_queue, IntervalTrigger(seconds=settings.queue_poll_seconds), id="collection_queue", **common)
-    scheduler.add_job(
-        housekeeping,
-        CronTrigger(hour=3, minute=30, timezone=tz),
-        id="housekeeping",
-        misfire_grace_time=6 * 3600,
-        **common,
-    )

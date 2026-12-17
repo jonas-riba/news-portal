@@ -15,7 +15,6 @@ from app.vulns.matching import rematch
 from app.vulns.store import upsert_view
 from app.vulns.triage import set_triage
 
-from .conftest import login
 from .test_vulns import _product, _vuln
 
 TEAMS_URL = "https://prod-01.westeurope.logic.azure.com/workflows/abc/triggers/manual/paths/invoke?sig=secret"
@@ -96,7 +95,7 @@ def test_digest_content(db):
     assert len(build_digest(db, now - timedelta(days=1), now, {**cfg, "incidents": "all"}).incidents) == 2
     assert build_digest(db, now - timedelta(days=1), now, {**cfg, "incidents": "off"}).incidents == []
 
-    set_triage(db, v, "patched", "", None)
+    set_triage(db, v, "patched", "")
     db.commit()
     assert build_digest(db, now - timedelta(days=1), now, cfg).vulnerabilities == []  # decided → not reported
     # nothing is new after the window
@@ -120,7 +119,7 @@ def test_rendering_escapes_and_links(db):
 
 
 def test_settings_api(client, db):
-    h = {"X-CSRF-Token": login(client)}
+    h: dict[str, str] = {}
     r = client.get("/api/notifications").json()
     assert r["config"]["incidents"] == "dach" and r["available"] == {"teams": False, "email": False}
     assert r["active"] == []
@@ -140,7 +139,7 @@ def test_settings_api(client, db):
 
 def test_after_run_sends_once_and_retries_after_failure(db, monkeypatch):
     _data(db)
-    service.save_config(db, {**service.DEFAULTS, "teams": True, "portal_url": "http://portal.lan"}, None)
+    service.save_config(db, {**service.DEFAULTS, "teams": True, "portal_url": "http://portal.lan"})
     db.commit()
     sent = []
     status = {"code": 202}
@@ -174,7 +173,7 @@ def test_after_run_sends_once_and_retries_after_failure(db, monkeypatch):
 
 def test_email_delivery(db, monkeypatch):
     _data(db)
-    service.save_config(db, {**service.DEFAULTS, "email": True, "email_to": ["it@example.com"]}, None)
+    service.save_config(db, {**service.DEFAULTS, "email": True, "email_to": ["it@example.com"]})
     db.commit()
     seen = {}
 
@@ -209,7 +208,7 @@ def test_email_delivery(db, monkeypatch):
 def test_run_problems_are_reported_even_without_news(db, monkeypatch, problem_status):
     from app.models import CollectionRun
 
-    service.save_config(db, {**service.DEFAULTS, "teams": True}, None)
+    service.save_config(db, {**service.DEFAULTS, "teams": True})
     run = CollectionRun(trigger="scheduled", status=problem_status, error_summary="2 of 5 news sources failed")
     db.add(run)
     db.commit()

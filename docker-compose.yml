@@ -19,23 +19,12 @@ services:
       - "8000"
     environment:
       APP_ENV: ${APP_ENV:-production}
-      APP_SECRET_KEY: ${APP_SECRET_KEY:?APP_SECRET_KEY is required (at least 32 random characters)}
       LOG_LEVEL: ${LOG_LEVEL:-INFO}
       POSTGRES_HOST: db
       POSTGRES_PORT: "5432"
       POSTGRES_DB: ${POSTGRES_DB:-intel}
       POSTGRES_USER: ${POSTGRES_USER:-intel}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD is required}
-      ADMIN_USERNAME: ${ADMIN_USERNAME:-admin}
-      # login (default) or none — none: no sign-in, only behind an authenticating proxy (see docs/setup-guide.md)
-      AUTH_MODE: ${AUTH_MODE:-login}
-      # Required with AUTH_MODE=login (creates the first admin); not needed with AUTH_MODE=none.
-      ADMIN_INITIAL_PASSWORD: ${ADMIN_INITIAL_PASSWORD:-}
-      COOKIE_SECURE: ${COOKIE_SECURE:-true}
-      SESSION_IDLE_HOURS: ${SESSION_IDLE_HOURS:-12}
-      SESSION_ABSOLUTE_HOURS: ${SESSION_ABSOLUTE_HOURS:-168}
-      LOGIN_MAX_FAILURES: ${LOGIN_MAX_FAILURES:-5}
-      LOGIN_FAILURE_WINDOW_MINUTES: ${LOGIN_FAILURE_WINDOW_MINUTES:-15}
       WEB_CONCURRENCY: ${WEB_CONCURRENCY:-2}
       SCHEDULER_TIMEZONE: ${SCHEDULER_TIMEZONE:-Europe/Zurich}
       COLLECTION_TIMES: ${COLLECTION_TIMES:-06:00,12:00,17:00}
@@ -52,10 +41,6 @@ services:
       MS_TENANT_ID: ${MS_TENANT_ID:-}
       MS_CLIENT_ID: ${MS_CLIENT_ID:-}
       MS_CLIENT_SECRET: ${MS_CLIENT_SECRET:-}
-      ENTRA_LOGIN: ${ENTRA_LOGIN:-false}
-      ENTRA_ADMIN_ROLE: ${ENTRA_ADMIN_ROLE:-Portal.Admin}
-      ENTRA_READER_ROLE: ${ENTRA_READER_ROLE:-Portal.Reader}
-      ENTRA_REDIRECT_URI: ${ENTRA_REDIRECT_URI:-}
       ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
       AI_SUMMARY_MODEL: ${AI_SUMMARY_MODEL:-claude-opus-5-5}
       AI_SUMMARIES_PER_RUN: ${AI_SUMMARIES_PER_RUN:-20}
@@ -86,7 +71,6 @@ services:
     init: true
     environment:
       APP_ENV: ${APP_ENV:-production}
-      APP_SECRET_KEY: ${APP_SECRET_KEY:?APP_SECRET_KEY is required (at least 32 random characters)}
       LOG_LEVEL: ${LOG_LEVEL:-INFO}
       POSTGRES_HOST: db
       POSTGRES_PORT: "5432"
@@ -108,10 +92,6 @@ services:
       MS_TENANT_ID: ${MS_TENANT_ID:-}
       MS_CLIENT_ID: ${MS_CLIENT_ID:-}
       MS_CLIENT_SECRET: ${MS_CLIENT_SECRET:-}
-      ENTRA_LOGIN: ${ENTRA_LOGIN:-false}
-      ENTRA_ADMIN_ROLE: ${ENTRA_ADMIN_ROLE:-Portal.Admin}
-      ENTRA_READER_ROLE: ${ENTRA_READER_ROLE:-Portal.Reader}
-      ENTRA_REDIRECT_URI: ${ENTRA_REDIRECT_URI:-}
       ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
       AI_SUMMARY_MODEL: ${AI_SUMMARY_MODEL:-claude-opus-5-5}
       AI_SUMMARIES_PER_RUN: ${AI_SUMMARIES_PER_RUN:-20}

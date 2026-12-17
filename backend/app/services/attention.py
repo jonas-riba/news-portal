@@ -10,26 +10,24 @@ from datetime import datetime, timedelta
 from typing import Any
 from zoneinfo import ZoneInfo
 
-from sqlalchemy import and_, exists, func, or_, select
+from sqlalchemy import exists, func, or_, select
 from sqlalchemy.orm import Session
 
 from app.config import Settings
 from app.models import (
     Article,
-    ArticleUserState,
+    ArticleState,
     CollectionRun,
     Incident,
     Product,
     Source,
     TenantItem,
-    User,
     Vulnerability,
     VulnerabilityAssignment,
     VulnerabilityMatch,
     VulnerabilityTriage,
 )
 from app.models.base import utcnow
-from app.models.identity import ROLE_ADMIN
 from app.news.source_health import BROKEN_AFTER_DAYS, QUIET_DAYS, problem_sources
 from app.services.maintenance import backup_status
 from app.vulns.rollouts import pending_rollout
@@ -56,7 +54,8 @@ def _n(count: int, one: str, many: str) -> str:
     return f"{count} {one if count == 1 else many}"
 
 
-def attention(db: Session, settings: Settings, user_id: int, now: datetime | None = None) -> dict[str, Any]:
+def attention(db: Session, settings: Settings, me: str | None = None, now: datetime | None = None) -> dict[str, Any]:
+    """``me``: the owner name this browser uses (set in Settings) — for "assigned to you"."""
     now = now or utcnow()
     tz = settings.scheduler_timezone
     today = now.astimezone(ZoneInfo(tz)).date()
@@ -116,9 +115,8 @@ def attention(db: Session, settings: Settings, user_id: int, now: datetime | Non
                 )
             )
 
-    # assigned to the signed-in user (owner = user name or display name) and not yet handled
-    user = db.get(User, user_id)
-    names = [n.lower() for n in {user.username, user.display_name or ""} if n] if user else []
+    # assigned to the name this browser uses as owner, and not yet handled
+    names = [" ".join(me.split()).lower()] if me and me.strip() else []
     mine = (
         vcount(
             relevant,
@@ -143,33 +141,32 @@ def attention(db: Session, settings: Settings, user_id: int, now: datetime | Non
             )
         )
 
-    # products without deployed versions keep their matches "potential" (admins can fix that)
-    if user is not None and user.role == ROLE_ADMIN:
-        rows = db.execute(
-            select(Product.id, func.count(VulnerabilityMatch.vulnerability_id))
-            .join(VulnerabilityMatch, VulnerabilityMatch.product_id == Product.id)
-            .where(
-                Product.enabled.is_(True),
-                Product.is_cloud_service.is_(False),
-                func.cardinality(Product.deployed_versions) == 0,
-                Product.update_window_days.is_(None),
-                VulnerabilityMatch.confidence == "potential",
+    # products without deployed versions keep their matches "potential"
+    rows = db.execute(
+        select(Product.id, func.count(VulnerabilityMatch.vulnerability_id))
+        .join(VulnerabilityMatch, VulnerabilityMatch.product_id == Product.id)
+        .where(
+            Product.enabled.is_(True),
+            Product.is_cloud_service.is_(False),
+            func.cardinality(Product.deployed_versions) == 0,
+            Product.update_window_days.is_(None),
+            VulnerabilityMatch.confidence == "potential",
+        )
+        .group_by(Product.id)
+    ).all()
+    potential = sum(n for _, n in rows)
+    swiss = f"{potential:,}".replace(",", "'")  # 6'569
+    if potential:
+        items.append(
+            _item(
+                "versions",
+                "info",
+                f"{swiss} potential matches on {_n(len(rows), 'product', 'products')} without versions",
+                "Enter the versions you run, or mark auto-updated products as kept current.",
+                len(rows),
+                "/products",
             )
-            .group_by(Product.id)
-        ).all()
-        potential = sum(n for _, n in rows)
-        swiss = f"{potential:,}".replace(",", "'")  # 6'569
-        if potential:
-            items.append(
-                _item(
-                    "versions",
-                    "info",
-                    f"{swiss} potential matches on {_n(len(rows), 'product', 'products')} without versions",
-                    "Enter the versions you run, or mark auto-updated products as kept current.",
-                    len(rows),
-                    "/products",
-                )
-            )
+        )
 
     # --- Microsoft 365 tenant -------------------------------------------------------------------
     tenant_incidents = 0
@@ -314,14 +311,12 @@ def attention(db: Session, settings: Settings, user_id: int, now: datetime | Non
         )
 
     # --- reading -------------------------------------------------------------------------------
-    unread_cond = or_(ArticleUserState.is_read.is_(None), ArticleUserState.is_read.is_(False))
+    unread_cond = or_(ArticleState.is_read.is_(None), ArticleState.is_read.is_(False))
     important_unread = (
         db.scalar(
             select(func.count())
             .select_from(Article)
-            .outerjoin(
-                ArticleUserState, and_(ArticleUserState.article_id == Article.id, ArticleUserState.user_id == user_id)
-            )
+            .outerjoin(ArticleState, ArticleState.article_id == Article.id)
             .where(
                 unread_cond,
                 Article.importance.in_(("critical", "high")),

@@ -16,9 +16,8 @@ from pydantic import BaseModel, Field
 from sqlalchemy import func, select
 from sqlalchemy.orm import selectinload
 
-from app.api.deps import CurrentUser, DbDep
+from app.api.deps import DbDep
 from app.models import PatchRollout, Product, Vulnerability, VulnerabilityMatch, VulnerabilityTriage
-from app.models.identity import User
 from app.vulns.matching import CompiledProduct
 from app.vulns.rollouts import release_products, release_sort_key, rollouts, set_rollout
 from app.vulns.triage import HANDLED
@@ -30,7 +29,7 @@ SEVERITY_ORDER = {"critical": 5, "high": 4, "medium": 3, "low": 2, "none": 1, "u
 
 
 @router.get("")
-def list_releases(_: CurrentUser, db: DbDep) -> list[dict[str, Any]]:
+def list_releases(db: DbDep) -> list[dict[str, Any]]:
     relevant = select(VulnerabilityMatch.vulnerability_id).where(VulnerabilityMatch.confidence.in_(RELEVANT)).distinct()
     rows = db.execute(
         select(
@@ -75,7 +74,7 @@ def _max_severity(values: list[str]) -> str:
 
 
 @router.get("/{release}")
-def get_release(release: str, _: CurrentUser, db: DbDep) -> dict[str, Any]:
+def get_release(release: str, db: DbDep) -> dict[str, Any]:
     vulns = db.scalars(
         select(Vulnerability).options(selectinload(Vulnerability.affected)).where(Vulnerability.msrc_release == release)
     ).all()
@@ -97,9 +96,6 @@ def get_release(release: str, _: CurrentUser, db: DbDep) -> dict[str, Any]:
     product_ids = {m.product_id for m in matches}
     products = {p.id: p for p in db.scalars(select(Product).where(Product.id.in_(product_ids))).all()}
     done = rollouts(db, release)
-    users = dict(
-        db.execute(select(User.id, User.username).where(User.id.in_({r.done_by for r in done.values()}))).all()
-    )
 
     per_product: dict[int, dict[str, Any]] = defaultdict(
         lambda: {"cves": set(), "kbs": set(), "fixed_builds": set(), "confidence": set()}
@@ -147,7 +143,6 @@ def get_release(release: str, _: CurrentUser, db: DbDep) -> dict[str, Any]:
                 "rollout": (
                     {
                         "done_at": done[pid].done_at,
-                        "done_by": users.get(done[pid].done_by),
                         "note": done[pid].note,
                     }
                     if pid in done
@@ -223,11 +218,11 @@ class RolloutIn(BaseModel):
 
 
 @router.put("/{release}/rollouts/{product_id}")
-def update_rollout(release: str, product_id: int, body: RolloutIn, user: CurrentUser, db: DbDep) -> dict[str, Any]:
+def update_rollout(release: str, product_id: int, body: RolloutIn, db: DbDep) -> dict[str, Any]:
     """Tick (or untick) the rollout of a release to one product. CVEs whose affected products are all
     rolled out are marked patched."""
     if product_id not in release_products(db, release):
         raise HTTPException(status.HTTP_404_NOT_FOUND, "This product is not affected by the release")
-    patched = set_rollout(db, release, product_id, body.done, body.note, user.id)
+    patched = set_rollout(db, release, product_id, body.done, body.note)
     db.commit()
     return {"release": release, "product_id": product_id, "done": body.done, "patched": patched}

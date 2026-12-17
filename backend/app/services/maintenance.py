@@ -22,7 +22,7 @@ from sqlalchemy import delete, exists, func, select
 from sqlalchemy.orm import Session
 
 from app.config import Settings
-from app.models import AppSetting, Article, ArticleUserState, CollectionRun, Incident
+from app.models import AppSetting, Article, ArticleState, CollectionRun, Incident
 from app.models.base import utcnow
 
 RETENTION_KEY = "retention"
@@ -47,13 +47,13 @@ def validate_retention(data: dict[str, Any]) -> dict[str, Any]:
     return out
 
 
-def save_retention(db: Session, data: dict[str, Any], user_id: int | None) -> dict[str, Any]:
+def save_retention(db: Session, data: dict[str, Any]) -> dict[str, Any]:
     policy = validate_retention(data)
     row = db.get(AppSetting, RETENTION_KEY)
     if row is None:
-        db.add(AppSetting(key=RETENTION_KEY, value=policy, updated_by=user_id))
+        db.add(AppSetting(key=RETENTION_KEY, value=policy))
     else:
-        row.value, row.updated_by = policy, user_id
+        row.value = policy
     return policy
 
 
@@ -70,7 +70,7 @@ def apply_retention(db: Session, now: datetime | None = None) -> dict[str, int]:
     stats = {"articles": 0, "incidents": 0, "runs": 0}
     cutoff = retention_cutoff(db, "articles", now)
     if cutoff is not None:
-        bookmarked = exists().where(ArticleUserState.article_id == Article.id, ArticleUserState.is_bookmarked.is_(True))
+        bookmarked = exists().where(ArticleState.article_id == Article.id, ArticleState.is_bookmarked.is_(True))
         stats["articles"] = (
             db.execute(
                 delete(Article).where(func.coalesce(Article.published_at, Article.collected_at) < cutoff, ~bookmarked)

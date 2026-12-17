@@ -7,8 +7,7 @@ import { Button } from '@/components/ui/button'
 import { Alert, Badge, Card } from '@/components/ui/card'
 import { Input, Label } from '@/components/ui/form'
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/overlay'
-import { ApiError, api, isAdmin, type Source, type SourceHealth } from '@/lib/api'
-import { useAuth } from '@/lib/auth'
+import { ApiError, api, type Source, type SourceHealth } from '@/lib/api'
 import { formatDateTime, relativeTime, safeHref } from '@/lib/utils'
 
 const KIND_LABEL: Record<Source['kind'], string> = {
@@ -196,7 +195,6 @@ function HealthBadge({ health }: { health: SourceHealth }) {
 }
 
 export function SourcesPage() {
-  const admin = isAdmin(useAuth().user)
   const qc = useQueryClient()
   const sources = useQuery({ queryKey: ['sources'], queryFn: () => api<Source[]>('/api/sources') })
   const [editing, setEditing] = useState<Source | null | 'new'>(null)
@@ -224,11 +222,9 @@ export function SourcesPage() {
         description="The registry of feeds and pages the worker collects from."
         actions={
           <>
-            {admin && (
-              <Button variant="outline" size="sm" onClick={() => setEditing('new')}>
-                <Plus /> Add source
-              </Button>
-            )}
+            <Button variant="outline" size="sm" onClick={() => setEditing('new')}>
+              <Plus /> Add source
+            </Button>
             <RunNowButton />
           </>
         }
@@ -259,7 +255,7 @@ export function SourcesPage() {
                   {s.url}
                 </a>
               </div>
-              {admin && <div className="flex items-center gap-2">
+              <div className="flex items-center gap-2">
                 <Switch label={`Enable ${s.name}`} checked={s.enabled} onChange={(v) => patch.mutate({ id: s.id, body: { enabled: v } })} />
                 <Button variant="ghost" size="icon" aria-label={`Edit ${s.name}`} onClick={() => setEditing(s)}>
                   <Pencil />
@@ -274,7 +270,7 @@ export function SourcesPage() {
                 >
                   <Trash2 />
                 </Button>
-              </div>}
+              </div>
             </div>
             <div className="flex flex-wrap gap-x-5 gap-y-1 text-xs text-muted-foreground">
               {s.section === 'news' && <span>{s.article_count} articles</span>}
@@ -290,16 +286,12 @@ export function SourcesPage() {
             {PROBLEM.includes(s.health?.state) && s.health.advice && (
               <div className="flex flex-wrap items-center gap-2 rounded-md border border-warning/40 bg-warning/10 px-3 py-2 text-sm">
                 <span className="min-w-0 flex-1">{s.health.advice}</span>
-                {admin && (
-                  <>
-                    <Button size="sm" variant="outline" onClick={() => setEditing(s)}>
-                      Change URL
-                    </Button>
-                    <Button size="sm" variant="outline" onClick={() => patch.mutate({ id: s.id, body: { enabled: false } })}>
-                      Disable
-                    </Button>
-                  </>
-                )}
+                <Button size="sm" variant="outline" onClick={() => setEditing(s)}>
+                  Change URL
+                </Button>
+                <Button size="sm" variant="outline" onClick={() => patch.mutate({ id: s.id, body: { enabled: false } })}>
+                  Disable
+                </Button>
               </div>
             )}
           </Card>

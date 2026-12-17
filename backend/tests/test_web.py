@@ -4,8 +4,6 @@ from fastapi.testclient import TestClient
 
 from app.main import create_app
 
-from .conftest import login
-
 
 def test_health_endpoints_are_public(client):
     assert client.get("/api/health/live").json() == {"status": "ok"}
@@ -28,7 +26,6 @@ def test_api_docs_disabled_in_production(settings, monkeypatch):
 
 
 def test_system_status(client):
-    login(client)
     body = client.get("/api/system/status").json()
     assert body["database"]["ok"] is True and body["database"]["schema_revision"]
     assert body["timezone"] == "Europe/Zurich"

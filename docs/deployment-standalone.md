@@ -39,13 +39,15 @@ Settings → Deploy keys — and clone via SSH with that key.)
 ```bash
 cp .env.example .env
 chmod 600 .env
-sed -i "s/^APP_SECRET_KEY=.*/APP_SECRET_KEY=$(openssl rand -hex 32)/" .env
 sed -i "s/^POSTGRES_PASSWORD=.*/POSTGRES_PASSWORD=$(openssl rand -hex 24)/" .env
-nano .env    # set ADMIN_INITIAL_PASSWORD (min. 12 characters); remove the COOKIE_SECURE=true line
+nano .env    # set WEB_BIND (see below); optional: notifications, tenant
 ```
 
-`.env` stays on the VM only (it is git-ignored). Over plain HTTP, `COOKIE_SECURE` must be `false` —
-the standalone overlay defaults to `false`, but a `COOKIE_SECURE=true` line in `.env` overrides it.
+`.env` stays on the VM only (it is git-ignored).
+
+The portal has **no sign-in**: whoever reaches the web port can use it. `WEB_BIND` decides where the
+port listens — `127.0.0.1` when a proxy on the VM (e.g. NetBird) forwards to it, or the VM's NetBird
+address. The default `0.0.0.0` opens it to the whole LAN. Details and a check: [no-sign-in.md](no-sign-in.md).
 
 ## 5. Start
 
@@ -55,9 +57,9 @@ docker compose -f docker-compose.yml -f docker-compose.standalone.yml ps     # a
 docker compose -f docker-compose.yml -f docker-compose.standalone.yml logs -f web worker
 ```
 
-Open `http://192.168.1.50:8000`, sign in as `admin` with `ADMIN_INITIAL_PASSWORD`, then change the
-password (account menu → Change password). **System status** should show database OK and the worker
-**Online**.
+Open the portal (through NetBird, or `http://192.168.1.50:8000` with `WEB_BIND=0.0.0.0`): the dashboard
+appears right away. **Settings → System status** should show database OK and the worker **Online**.
+Set your name under **Settings → Your name**.
 
 `restart: unless-stopped` brings the stack back after a VM reboot (Docker starts on boot).
 

@@ -14,7 +14,7 @@ def test_only_one_worker_becomes_leader(settings, db):
         a.try_become_leader()
         b.try_become_leader()
         assert a.is_leader and not b.is_leader
-        assert a.scheduler is not None and a.scheduler.get_job("housekeeping") is not None
+        assert a.scheduler is not None and a.scheduler.get_job("collection_queue") is not None
         assert b.scheduler is None
         a.heartbeat()
         b.heartbeat()
@@ -53,13 +53,11 @@ def test_lost_connection_releases_leadership(settings):
 
 
 def test_status_reports_online_leader(client, settings):
-    from .conftest import login
 
     w = Worker(settings)
     try:
         w.try_become_leader()
         w.heartbeat()
-        login(client)
         worker = client.get("/api/system/status").json()["worker"]
         assert worker["online"] is True and worker["leader"]["worker_id"] == w.worker_id
     finally:

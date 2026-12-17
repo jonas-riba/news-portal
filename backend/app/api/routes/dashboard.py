@@ -5,15 +5,15 @@ from __future__ import annotations
 from datetime import datetime, time, timedelta
 from zoneinfo import ZoneInfo
 
-from fastapi import APIRouter
+from fastapi import APIRouter, Query
 from sqlalchemy import and_, exists, func, or_, select
 
-from app.api.deps import CurrentUser, DbDep, SettingsDep
+from app.api.deps import DbDep, SettingsDep
 from app.api.routes.incidents import incident_summary
 from app.api.routes.tenant import tenant_summary
 from app.models import (
     Article,
-    ArticleUserState,
+    ArticleState,
     CollectionRun,
     Source,
     Vulnerability,
@@ -110,12 +110,12 @@ def vulnerability_summary(db, today_start: datetime, now: datetime, tz: str = "U
 
 
 @router.get("")
-def dashboard(user: CurrentUser, db: DbDep, settings: SettingsDep) -> dict[str, object]:
+def dashboard(db: DbDep, settings: SettingsDep) -> dict[str, object]:
     now = utcnow()
     zone = ZoneInfo(settings.scheduler_timezone)
     today_start = datetime.combine(now.astimezone(zone).date(), time.min, zone)
-    unread_cond = or_(ArticleUserState.is_read.is_(None), ArticleUserState.is_read.is_(False))
-    state_join = and_(ArticleUserState.article_id == Article.id, ArticleUserState.user_id == user.id)
+    unread_cond = or_(ArticleState.is_read.is_(None), ArticleState.is_read.is_(False))
+    state_join = ArticleState.article_id == Article.id
 
     # "New today": first collected today and published recently — the initial backfill of a new
     # source does not count as news.
@@ -127,19 +127,17 @@ def dashboard(user: CurrentUser, db: DbDep, settings: SettingsDep) -> dict[str, 
             or_(Article.published_at.is_(None), Article.published_at >= now - timedelta(days=7)),
         )
     )
-    unread = db.scalar(
-        select(func.count()).select_from(Article).outerjoin(ArticleUserState, state_join).where(unread_cond)
-    )
+    unread = db.scalar(select(func.count()).select_from(Article).outerjoin(ArticleState, state_join).where(unread_cond))
     important_unread = db.scalar(
         select(func.count())
         .select_from(Article)
-        .outerjoin(ArticleUserState, state_join)
+        .outerjoin(ArticleState, state_join)
         .where(unread_cond, Article.importance.in_(("critical", "high")))
     )
     latest_important = db.execute(
         select(Article, Source)
         .join(Source, Source.id == Article.source_id)
-        .outerjoin(ArticleUserState, state_join)
+        .outerjoin(ArticleState, state_join)
         .where(unread_cond, Article.importance.in_(("critical", "high")))
         .order_by(func.coalesce(Article.published_at, Article.collected_at).desc())
         .limit(6)
@@ -203,6 +201,7 @@ def dashboard(user: CurrentUser, db: DbDep, settings: SettingsDep) -> dict[str, 
 
 
 @router.get("/attention")
-def get_attention(user: CurrentUser, db: DbDep, settings: SettingsDep) -> dict[str, object]:
-    """Today's prioritised to-do list and the navigation badges."""
-    return attention(db, settings, user.id)
+def get_attention(db: DbDep, settings: SettingsDep, me: str | None = Query(None, max_length=100)) -> dict[str, object]:
+    """Today's prioritised to-do list and the navigation badges. ``me``: the name this browser uses as
+    owner (set in Settings), for "assigned to you"."""
+    return attention(db, settings, me)

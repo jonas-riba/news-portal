@@ -7,7 +7,7 @@ from sqlalchemy import select
 from app.models import Article, CollectionRun, Source
 from app.models.base import utcnow
 
-from .conftest import login
+from .conftest import NO_PORTAL_HEADER
 
 
 def _seed_articles(db):
@@ -55,13 +55,8 @@ def _seed_articles(db):
     db.commit()
 
 
-def test_news_requires_login(client):
-    assert client.get("/api/news").status_code == 401
-
-
 def test_news_list_filters_and_search(client, db):
     _seed_articles(db)
-    login(client)
     assert client.get("/api/news").json()["total"] == 3
     assert [a["title"] for a in client.get("/api/news").json()["items"]][0] == "Autopilot device preparation update"
     assert client.get("/api/news", params={"category": "teams-phone"}).json()["total"] == 1
@@ -79,33 +74,26 @@ def test_news_list_filters_and_search(client, db):
 
 def test_read_and_bookmark_state(client, db):
     _seed_articles(db)
-    csrf = login(client)
     aid = db.scalar(select(Article.id).where(Article.external_id == "0"))
-    r = client.post(
-        f"/api/news/{aid}/state", json={"is_read": True, "is_bookmarked": True}, headers={"X-CSRF-Token": csrf}
-    )
+    r = client.post(f"/api/news/{aid}/state", json={"is_read": True, "is_bookmarked": True})
     assert r.status_code == 200 and r.json()["is_read"] and r.json()["is_bookmarked"]
     assert client.get("/api/news", params={"status": "unread"}).json()["total"] == 2
     assert client.get("/api/news", params={"bookmarked": True}).json()["total"] == 1
-    r = client.post(f"/api/news/{aid}/state", json={"is_bookmarked": False}, headers={"X-CSRF-Token": csrf})
+    r = client.post(f"/api/news/{aid}/state", json={"is_bookmarked": False})
     assert r.json()["is_read"] and not r.json()["is_bookmarked"]
-    assert (
-        client.post("/api/news/999999/state", json={"is_read": True}, headers={"X-CSRF-Token": csrf}).status_code == 404
-    )
-    assert client.post(f"/api/news/{aid}/state", json={"is_read": True}).status_code == 403  # CSRF
+    assert client.post("/api/news/999999/state", json={"is_read": True}).status_code == 404
+    assert client.post(f"/api/news/{aid}/state", json={"is_read": True}, headers=NO_PORTAL_HEADER).status_code == 403
 
 
 def test_mark_read_by_filter(client, db):
     _seed_articles(db)
-    csrf = login(client)
-    r = client.post("/api/news/mark-read", json={"source": ["intune-blog"]}, headers={"X-CSRF-Token": csrf})
+    r = client.post("/api/news/mark-read", json={"source": ["intune-blog"]})
     assert r.json() == {"marked": 2}
     assert client.get("/api/news", params={"status": "unread"}).json()["total"] == 1
 
 
 def test_facets(client, db):
     _seed_articles(db)
-    login(client)
     f = client.get("/api/news/facets").json()
     counts = {c["key"]: c["count"] for c in f["categories"]}
     assert counts["intune"] == 2 and counts["teams-phone"] == 1
@@ -113,8 +101,7 @@ def test_facets(client, db):
 
 
 def test_sources_crud_and_validation(client, db):
-    csrf = login(client)
-    h = {"X-CSRF-Token": csrf}
+    h: dict[str, str] = {}
     body = {
         "key": "windows-health",
         "name": "Windows release health",
@@ -146,8 +133,7 @@ def test_sources_crud_and_validation(client, db):
 
 
 def test_manual_collection_trigger(client, db):
-    csrf = login(client)
-    h = {"X-CSRF-Token": csrf}
+    h: dict[str, str] = {}
     r = client.post("/api/collection/runs", headers=h)
     assert r.status_code == 202 and r.json()["status"] == "queued" and r.json()["trigger"] == "manual"
     assert client.post("/api/collection/runs", headers=h).status_code == 409
@@ -155,7 +141,7 @@ def test_manual_collection_trigger(client, db):
     assert len(runs) == 1
     detail = client.get(f"/api/collection/runs/{runs[0]['id']}").json()
     assert detail["steps"] == []
-    assert client.post("/api/collection/runs").status_code == 403  # CSRF
+    assert client.post("/api/collection/runs", headers=NO_PORTAL_HEADER).status_code == 403
 
 
 def test_dashboard(client, db):
@@ -170,7 +156,6 @@ def test_dashboard(client, db):
         )
     )
     db.commit()
-    login(client)
     d = client.get("/api/dashboard").json()
     assert d["news"]["new_today"] == 2  # the 10-day-old article was collected today but is not new news
     assert d["news"]["unread"] == 3 and d["news"]["important_unread"] == 2

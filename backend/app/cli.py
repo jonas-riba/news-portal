@@ -1,17 +1,15 @@
 """Operational commands.
 
-python -m app.cli prestart          migrate (advisory-locked) + create the first admin if needed
+python -m app.cli prestart          migrate (advisory-locked) + seed sources and products
 python -m app.cli migrate           alembic upgrade head under an advisory lock
-python -m app.cli reset-password    set a user's password (reads it from stdin or a prompt)
+python -m app.cli collect           run a collection now in this process
 python -m app.cli worker-healthy    exit 0 if the worker heartbeat file is fresh
 """
 
 from __future__ import annotations
 
 import argparse
-import getpass
 import logging
-import sys
 import time
 from pathlib import Path
 
@@ -73,13 +71,6 @@ def migrate() -> None:
             conn.commit()
 
 
-def ensure_admin() -> None:
-    from app.services.auth import ensure_admin as _ensure
-
-    with session_scope() as db:
-        _ensure(db, get_settings())
-
-
 def seed() -> None:
     from app.news.sources import seed_sources
     from app.vulns.products import seed_products
@@ -101,20 +92,6 @@ def collect_now() -> None:
     process_queue()
 
 
-def reset_password(username: str) -> None:
-    from app.services.auth import set_password
-
-    if sys.stdin.isatty():
-        pw = getpass.getpass("New password: ")
-        if pw != getpass.getpass("Repeat: "):
-            raise SystemExit("Passwords do not match")
-    else:
-        pw = sys.stdin.readline().rstrip("\n")
-    with session_scope() as db:
-        set_password(db, username, pw)
-    log.info("password reset; all sessions of the user were revoked", extra={"username": username})
-
-
 def worker_healthy() -> int:
     s = get_settings()
     try:
@@ -129,8 +106,6 @@ def main(argv: list[str] | None = None) -> int:
     sub = parser.add_subparsers(dest="cmd", required=True)
     sub.add_parser("prestart")
     sub.add_parser("migrate")
-    rp = sub.add_parser("reset-password")
-    rp.add_argument("username")
     sub.add_parser("worker-healthy")
     sub.add_parser("collect")
     args = parser.parse_args(argv)
@@ -142,13 +117,10 @@ def main(argv: list[str] | None = None) -> int:
     if args.cmd == "prestart":
         migrate()
         seed()
-        ensure_admin()
     elif args.cmd == "collect":
         collect_now()
     elif args.cmd == "migrate":
         migrate()
-    elif args.cmd == "reset-password":
-        reset_password(args.username)
     return 0
 
 

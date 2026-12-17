@@ -46,9 +46,7 @@ def snapshot(db: Session, v: Vulnerability) -> dict[str, Any]:
     }
 
 
-def set_triage(
-    db: Session, v: Vulnerability, status: str, note: str, user_id: int | None
-) -> VulnerabilityTriage | None:
+def set_triage(db: Session, v: Vulnerability, status: str, note: str) -> VulnerabilityTriage | None:
     """Set the decision for one CVE; "open" removes it. Returns the triage row (None when open)."""
     if status not in STATUSES:
         raise ValueError(f"status must be one of: {', '.join(STATUSES)}")
@@ -65,7 +63,7 @@ def set_triage(
         if row is None:
             row = VulnerabilityTriage(vulnerability_id=v.id, status=status)
             db.add(row)
-        row.status, row.note, row.updated_by, row.updated_at = status, note, user_id, utcnow()
+        row.status, row.note, row.updated_at = status, note, utcnow()
         row.snapshot = snapshot(db, v)
     changes: dict[str, Any] = {"triage": {"old": old_status, "new": status}}
     if note and note != old_note:

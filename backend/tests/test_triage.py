@@ -8,7 +8,7 @@ from app.vulns.matching import rematch
 from app.vulns.store import upsert_view
 from app.vulns.triage import reopen_on_escalation, set_triage
 
-from .conftest import login
+from .conftest import NO_PORTAL_HEADER
 from .test_vulns import _product, _vuln
 
 
@@ -22,12 +22,11 @@ def _setup(db):
 
 def test_triage_api_filters_and_history(client, db):
     v = _setup(db)
-    h = {"X-CSRF-Token": login(client)}
+    h: dict[str, str] = {}
     r = client.put(
         f"/api/vulnerabilities/{v.cve_id}/triage", headers=h, json={"status": "patched", "note": "KB rolled out"}
     )
     assert r.status_code == 200 and r.json()["triage"]["status"] == "patched"
-    assert r.json()["triage"]["updated_by"] == "admin"
 
     assert client.get("/api/vulnerabilities", params={"triage": ["open", "in_progress"]}).json()["total"] == 0
     assert client.get("/api/vulnerabilities", params={"triage": "patched"}).json()["total"] == 1
@@ -40,8 +39,9 @@ def test_triage_api_filters_and_history(client, db):
     r = client.put(f"/api/vulnerabilities/{v.cve_id}/triage", headers=h, json={"status": "open"})
     assert r.json()["triage"] is None
     assert client.get("/api/vulnerabilities", params={"triage": "open"}).json()["total"] == 1
-    # no CSRF token → rejected
-    assert client.put(f"/api/vulnerabilities/{v.cve_id}/triage", json={"status": "patched"}).status_code == 403
+    # sent as another website would (no portal header) → rejected
+    r = client.put(f"/api/vulnerabilities/{v.cve_id}/triage", headers=NO_PORTAL_HEADER, json={"status": "patched"})
+    assert r.status_code == 403
     assert client.put(f"/api/vulnerabilities/{v.cve_id}/triage", headers=h, json={"status": "bogus"}).status_code == 422
 
 
@@ -50,7 +50,7 @@ def test_bulk_triage(client, db):
     _vuln(db, cve="CVE-2026-2001")
     rematch(db)
     db.commit()
-    h = {"X-CSRF-Token": login(client)}
+    h: dict[str, str] = {}
     body = {"cve_ids": ["CVE-2026-2000", "cve-2026-2001"], "status": "not_affected", "note": "feature not used"}
     assert client.post("/api/vulnerabilities/triage", headers=h, json=body).json() == {"updated": 2}
     assert client.get("/api/vulnerabilities", params={"triage": "not_affected"}).json()["total"] == 2
@@ -60,7 +60,7 @@ def test_bulk_triage(client, db):
 
 def test_risk_accepted_is_reopened_when_exploited(db):
     v = _setup(db)
-    set_triage(db, v, "risk_accepted", "low exposure", None)
+    set_triage(db, v, "risk_accepted", "low exposure")
     db.commit()
     assert reopen_on_escalation(db) == {"reopened": 0}
 
@@ -80,7 +80,7 @@ def test_risk_accepted_is_reopened_when_exploited(db):
 
 def test_not_affected_stays_unless_a_new_product_matches(db):
     v = _setup(db)
-    set_triage(db, v, "not_affected", "", None)
+    set_triage(db, v, "not_affected", "")
     db.commit()
     upsert_view(db, v.cve_id, "kev", {"name": "x", "date_added": utcnow().date().isoformat()})
     db.commit()
@@ -96,7 +96,7 @@ def test_dashboard_ignores_decided_vulnerabilities(client, db):
     v = _setup(db)
     upsert_view(db, v.cve_id, "kev", {"name": "x", "date_added": utcnow().date().isoformat()})
     db.commit()
-    h = {"X-CSRF-Token": login(client)}
+    h: dict[str, str] = {}
     assert client.get("/api/dashboard").json()["vulnerabilities"]["exploited"] == 1
     client.put(f"/api/vulnerabilities/{v.cve_id}/triage", headers=h, json={"status": "patched"})
     d = client.get("/api/dashboard").json()["vulnerabilities"]

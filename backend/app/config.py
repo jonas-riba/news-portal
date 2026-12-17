@@ -34,8 +34,6 @@ class Settings(BaseSettings):
     model_config = SettingsConfigDict(env_file=None, extra="ignore", case_sensitive=False)
 
     app_env: Literal["production", "development", "test"] = "production"
-    # Used as HMAC key for session tokens. Must be long and random.
-    app_secret_key: SecretStr = Field(min_length=32)
     log_level: str = "INFO"
 
     # Database — passed as parts so passwords never need URL encoding.
@@ -47,19 +45,6 @@ class Settings(BaseSettings):
     # Optional full URL override (used by tests / tooling).
     database_url: str | None = None
     db_pool_size: int = 5
-
-    # Authentication
-    # "login": sign-in with username/password (or Microsoft). "none": no sign-in page at all — every
-    # visitor works as the built-in administrator. Only for deployments where an authenticating proxy
-    # (for example NetBird) is the only way to reach the web port.
-    auth_mode: Literal["login", "none"] = "login"
-    admin_username: str = "admin"
-    admin_initial_password: SecretStr | None = None
-    cookie_secure: bool = True
-    session_idle_hours: float = 12
-    session_absolute_hours: float = 24 * 7
-    login_max_failures: int = 5
-    login_failure_window_minutes: int = 15
 
     # Web
     static_dir: Path = Path("/app/frontend_dist")
@@ -93,17 +78,10 @@ class Settings(BaseSettings):
     smtp_from: str | None = None
 
     # Microsoft 365 tenant (one Entra ID app registration; see docs/microsoft-tenant.md). Used for
-    # Service health / Message center / Intune (Microsoft Graph), Defender vulnerability data and,
-    # with ENTRA_LOGIN=true, for "Sign in with Microsoft".
+    # Service health / Message center / Intune (Microsoft Graph) and Defender vulnerability data.
     ms_tenant_id: str | None = None
     ms_client_id: str | None = None
     ms_client_secret: SecretStr | None = None
-    entra_login: bool = False
-    # App roles (Entra ID → App registration → App roles) that grant portal access.
-    entra_admin_role: str = "Portal.Admin"
-    entra_reader_role: str = "Portal.Reader"
-    # Optional: the redirect URI registered in Entra ID (default: https://<host>/api/auth/entra/callback).
-    entra_redirect_uri: str | None = None
 
     # Optional AI summaries of public news articles with Claude (switched on in Settings).
     anthropic_api_key: SecretStr | None = None
@@ -115,9 +93,7 @@ class Settings(BaseSettings):
         "ms_tenant_id",
         "ms_client_id",
         "ms_client_secret",
-        "entra_redirect_uri",
         "anthropic_api_key",
-        "admin_initial_password",
         "teams_webhook_url",
         "smtp_host",
         "smtp_username",

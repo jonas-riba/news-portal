@@ -1,4 +1,4 @@
-"""/api/news — list with search & filters, facets, per-user read/bookmark state."""
+"""/api/news — list with search & filters, facets, read/bookmark state (shared: no user accounts)."""
 
 from __future__ import annotations
 
@@ -8,11 +8,11 @@ from zoneinfo import ZoneInfo
 
 from fastapi import APIRouter, HTTPException, Query, status
 from pydantic import BaseModel, Field
-from sqlalchemy import Select, and_, func, or_, select
+from sqlalchemy import Select, func, or_, select
 from sqlalchemy.dialects.postgresql import insert
 
-from app.api.deps import CurrentUser, DbDep, SettingsDep
-from app.models import Article, ArticleUserState, Source
+from app.api.deps import DbDep, SettingsDep
+from app.models import Article, ArticleState, Source
 from app.models.base import utcnow
 from app.news.categorize import CATEGORIES
 
@@ -60,12 +60,12 @@ class NewsPage(BaseModel):
     page_size: int
 
 
-def _filtered(f: NewsFilter, user_id: int, tz: str) -> Select:
-    state = and_(ArticleUserState.article_id == Article.id, ArticleUserState.user_id == user_id)
+def _filtered(f: NewsFilter, tz: str) -> Select:
+    state = ArticleState.article_id == Article.id
     stmt = (
-        select(Article, Source, ArticleUserState)
+        select(Article, Source, ArticleState)
         .join(Source, Source.id == Article.source_id)
-        .outerjoin(ArticleUserState, state)
+        .outerjoin(ArticleState, state)
     )
     if f.q:
         like = f"%{f.q.strip()}%"
@@ -83,17 +83,17 @@ def _filtered(f: NewsFilter, user_id: int, tz: str) -> Select:
     if f.date_to:
         stmt = stmt.where(when < datetime.combine(f.date_to + timedelta(days=1), time.min, zone))
     if f.status == "unread":
-        stmt = stmt.where(or_(ArticleUserState.is_read.is_(None), ArticleUserState.is_read.is_(False)))
+        stmt = stmt.where(or_(ArticleState.is_read.is_(None), ArticleState.is_read.is_(False)))
     elif f.status == "read":
-        stmt = stmt.where(ArticleUserState.is_read.is_(True))
+        stmt = stmt.where(ArticleState.is_read.is_(True))
     if f.bookmarked:
-        stmt = stmt.where(ArticleUserState.is_bookmarked.is_(True))
+        stmt = stmt.where(ArticleState.is_bookmarked.is_(True))
     if f.min_relevance:
         stmt = stmt.where(Article.relevance_score >= f.min_relevance)
     return stmt
 
 
-def _out(a: Article, s: Source, st: ArticleUserState | None) -> ArticleOut:
+def _out(a: Article, s: Source, st: ArticleState | None) -> ArticleOut:
     return ArticleOut(
         id=a.id,
         title=a.title,
@@ -117,7 +117,6 @@ def _out(a: Article, s: Source, st: ArticleUserState | None) -> ArticleOut:
 
 @router.get("", response_model=NewsPage)
 def list_news(
-    user: CurrentUser,
     db: DbDep,
     settings: SettingsDep,
     q: str | None = None,
@@ -144,7 +143,7 @@ def list_news(
         bookmarked=bookmarked,
         min_relevance=min_relevance,
     )
-    stmt = _filtered(f, user.id, settings.scheduler_timezone)
+    stmt = _filtered(f, settings.scheduler_timezone)
     total = db.scalar(select(func.count()).select_from(stmt.subquery())) or 0
     newest = func.coalesce(Article.published_at, Article.collected_at).desc()
     order = (Article.relevance_score.desc(), newest) if sort == "relevance" else (newest, Article.id.desc())
@@ -153,7 +152,7 @@ def list_news(
 
 
 @router.get("/facets")
-def facets(_: CurrentUser, db: DbDep) -> dict[str, object]:
+def facets(db: DbDep) -> dict[str, object]:
     cat_rows = db.execute(select(func.unnest(Article.categories).label("c"), func.count()).group_by("c")).all()
     counts = {c: n for c, n in cat_rows}
     sources = db.execute(
@@ -175,7 +174,7 @@ class StateIn(BaseModel):
     is_bookmarked: bool | None = None
 
 
-def _set_state(db: DbDep, user_id: int, article_ids: list[int], body: StateIn) -> None:
+def _set_state(db: DbDep, article_ids: list[int], body: StateIn) -> None:
     if not article_ids or (body.is_read is None and body.is_bookmarked is None):
         return
     now = utcnow()
@@ -184,32 +183,30 @@ def _set_state(db: DbDep, user_id: int, article_ids: list[int], body: StateIn) -
         values |= {"is_read": body.is_read, "read_at": now if body.is_read else None}
     if body.is_bookmarked is not None:
         values |= {"is_bookmarked": body.is_bookmarked, "bookmarked_at": now if body.is_bookmarked else None}
-    rows = [{"user_id": user_id, "article_id": aid, **values} for aid in article_ids]
-    stmt = insert(ArticleUserState).values(rows)
-    db.execute(stmt.on_conflict_do_update(index_elements=["user_id", "article_id"], set_=values))
+    rows = [{"article_id": aid, **values} for aid in article_ids]
+    stmt = insert(ArticleState).values(rows)
+    db.execute(stmt.on_conflict_do_update(index_elements=["article_id"], set_=values))
     db.commit()
 
 
 @router.post("/{article_id}/state", response_model=ArticleOut)
-def set_state(article_id: int, body: StateIn, user: CurrentUser, db: DbDep) -> ArticleOut:
+def set_state(article_id: int, body: StateIn, db: DbDep) -> ArticleOut:
     if db.get(Article, article_id) is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Article not found")
-    _set_state(db, user.id, [article_id], body)
+    _set_state(db, [article_id], body)
     a, s, st = db.execute(
-        select(Article, Source, ArticleUserState)
+        select(Article, Source, ArticleState)
         .join(Source, Source.id == Article.source_id)
-        .outerjoin(
-            ArticleUserState, and_(ArticleUserState.article_id == Article.id, ArticleUserState.user_id == user.id)
-        )
+        .outerjoin(ArticleState, ArticleState.article_id == Article.id)
         .where(Article.id == article_id)
     ).one()
     return _out(a, s, st)
 
 
 @router.post("/mark-read")
-def mark_read(body: NewsFilter, user: CurrentUser, db: DbDep, settings: SettingsDep) -> dict[str, int]:
+def mark_read(body: NewsFilter, db: DbDep, settings: SettingsDep) -> dict[str, int]:
     """Mark every article matching the filter as read."""
-    ids = [a.id for a, _, _ in db.execute(_filtered(body, user.id, settings.scheduler_timezone)).all()]
+    ids = [a.id for a, _, _ in db.execute(_filtered(body, settings.scheduler_timezone)).all()]
     for i in range(0, len(ids), 1000):
-        _set_state(db, user.id, ids[i : i + 1000], StateIn(is_read=True))
+        _set_state(db, ids[i : i + 1000], StateIn(is_read=True))
     return {"marked": len(ids)}

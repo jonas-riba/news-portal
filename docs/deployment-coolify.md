@@ -30,12 +30,8 @@ compose file; required ones (`${VAR:?}`) block the deployment until they have a 
 
 | Variable | Required | Value |
 | --- | --- | --- |
-| `APP_SECRET_KEY` | yes | `openssl rand -hex 32` — keep it stable: changing it signs everybody out |
 | `POSTGRES_PASSWORD` | yes | `openssl rand -hex 24` — only applied when the database volume is first created |
-| `ADMIN_INITIAL_PASSWORD` | yes | ≥ 12 characters; creates the first admin on the very first start only. Change the password in the UI afterwards (the variable is then no longer used) |
-| `ADMIN_USERNAME` | no | default `admin` |
 | `POSTGRES_DB`, `POSTGRES_USER` | no | defaults `intel` / `intel` — do not change after the first deployment |
-| `COOKIE_SECURE` | no | default `true`; keep it, the site is served over HTTPS |
 | `LOG_LEVEL`, `WEB_CONCURRENCY`, `SCHEDULER_TIMEZONE` | no | `INFO`, `2`, `Europe/Zurich` |
 | `COLLECTION_TIMES` | no | collection times per day, default `06:00,12:00,17:00` |
 | `NVD_API_KEY` | no | free key from nvd.nist.gov — raises the NVD rate limit from 5 to 50 requests / 30 s (secret) |
@@ -51,7 +47,11 @@ build arguments can end up in image metadata.
 **Domains → service `web`**: `https://intel.example.com:8000`
 
 The `:8000` suffix tells Coolify's proxy the **container** port; visitors use normal HTTPS on 443.
-Coolify obtains the TLS certificate. Leave `worker` and `db` without a domain. Do not add `ports:` to
+Coolify obtains the TLS certificate. Leave `worker` and `db` without a domain.
+
+**The portal has no sign-in** ([no-sign-in.md](no-sign-in.md)): anyone who can open the domain can use
+and change everything. Use a domain that is only reachable from your network or VPN (NetBird), or put
+authentication in front of it in Coolify's proxy. Never publish it on the internet unprotected. Do not add `ports:` to
 the compose file — it would bypass the proxy and expose the service directly.
 
 ## 5. Automatic deployments
@@ -63,8 +63,8 @@ What happens on a deployment:
 
 1. The image is built once (web and worker share it; the second build is served from cache).
 2. `db` starts (existing volume `pgdata` is reused) and becomes healthy.
-3. `web` runs `prestart`: Alembic migrations under a PostgreSQL advisory lock, then creates the
-   first admin if no user exists, then starts uvicorn. It turns healthy when `/api/health/ready` answers.
+3. `web` runs `prestart`: Alembic migrations under a PostgreSQL advisory lock, then seeds
+   sources and products, then starts uvicorn. It turns healthy when `/api/health/ready` answers.
 4. `worker` starts after `web` is healthy, takes the scheduler leader lock and begins its heartbeat.
 
 If a migration fails, `web` exits and never becomes healthy; the deployment shows as failed and the
@@ -73,7 +73,7 @@ database keeps its previous schema (each migration runs in its own transaction).
 ## 6. Verify a deployment
 
 - `https://intel.example.com/api/health/ready` → `{"status":"ok"}`
-- Sign in, open **System status**: database OK, schema revision shown, worker **Online**.
+- Open the portal, **Settings → System status**: database OK, schema revision shown, worker **Online**.
 - Coolify → resource → **Logs**: JSON log lines from `web` and `worker`
   (`"migrations applied"` / `"schema up to date"`, `"became scheduler leader"`).
 
@@ -94,8 +94,6 @@ notes will say so and a database restore from backup is the rollback path.
 
 ## 8. Operations
 
-- **Reset a password** (e.g. forgotten admin password): Coolify → `web` container → Terminal:
-  `python -m app.cli reset-password admin` (prompts for the new password; signs out all sessions).
 - **Logs**: JSON on stdout, rotated by Docker (5 × 10 MB per container).
 - **Backups**: the `pgdata` volume is *not* a backup. Use `scripts/backup.sh` with `DB_CONTAINER`
   on the host (cron) — see [backup-restore.md](backup-restore.md).

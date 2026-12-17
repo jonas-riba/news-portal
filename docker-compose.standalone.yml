@@ -2,16 +2,13 @@
 #
 #   docker compose -f docker-compose.yml -f docker-compose.standalone.yml up -d --build
 #
-# It publishes the web port on the VM (Coolify's proxy does this job otherwise) and defaults
-# COOKIE_SECURE to false, because the site is then served over plain HTTP on the LAN.
-# Do not expose this port to the internet without HTTPS in front of it.
+# It publishes the web port on the VM (Coolify's proxy does this job otherwise).
 #
-# WEB_BIND chooses the host address the port listens on (default: all). With AUTH_MODE=none behind a
-# NetBird proxy, bind it to 127.0.0.1 (proxy/NetBird client on this VM) or to the VM's NetBird address,
-# so the portal cannot be reached past the proxy.
+# The portal has no sign-in: the proxy in front of it (e.g. NetBird) is the access control, so the
+# port must not be reachable past it. WEB_BIND chooses the host address the port listens on:
+# 127.0.0.1 when the proxy / NetBird client runs on this VM, or the VM's NetBird address.
+# The default (all addresses) is only for a first test. See docs/no-sign-in.md.
 services:
   web:
     ports:
       - "${WEB_BIND:-0.0.0.0}:${WEB_PORT:-8000}:8000"
-    environment:
-      COOKIE_SECURE: ${COOKIE_SECURE:-false}

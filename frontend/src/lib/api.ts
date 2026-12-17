@@ -1,6 +1,7 @@
 /**
- * Minimal API client. Same-origin, cookie session; the CSRF token from the session is sent
- * as X-CSRF-Token on every state-changing request.
+ * Minimal API client, same-origin. The portal has no sign-in (access is secured by the proxy in front
+ * of it). Every request carries X-Portal-Request: other websites cannot send that header, so they
+ * cannot make changes through a visitor's browser (see backend app/api/deps.py).
  */
 
 export class ApiError extends Error {
@@ -12,20 +13,13 @@ export class ApiError extends Error {
   }
 }
 
-let csrfToken: string | null = null
-export const setCsrfToken = (token: string | null) => {
-  csrfToken = token
-}
-
-const UNSAFE = new Set(['POST', 'PUT', 'PATCH', 'DELETE'])
-
 export async function api<T>(path: string, init: RequestInit & { json?: unknown } = {}): Promise<T> {
   const { json, ...rest } = init
   const method = (rest.method ?? (json !== undefined ? 'POST' : 'GET')).toUpperCase()
   const headers = new Headers(rest.headers)
   headers.set('Accept', 'application/json')
   if (json !== undefined) headers.set('Content-Type', 'application/json')
-  if (UNSAFE.has(method) && csrfToken) headers.set('X-CSRF-Token', csrfToken)
+  headers.set('X-Portal-Request', '1')
   const res = await fetch(path, {
     ...rest,
     method,
@@ -40,28 +34,6 @@ export async function api<T>(path: string, init: RequestInit & { json?: unknown 
     throw new ApiError(res.status, detail)
   }
   return body as T
-}
-
-export interface User {
-  id: number
-  username: string
-  role: string
-  display_name?: string | null
-  auth_provider?: string
-}
-
-export interface AuthProviders {
-  local: boolean
-  entra: boolean
-}
-
-export const isAdmin = (u: User | null | undefined) => u?.role === 'admin'
-
-export interface SessionInfo {
-  user: User
-  csrf_token: string
-  /** "none": the portal runs without sign-in (AUTH_MODE=none, access secured by a proxy). */
-  auth_mode?: 'login' | 'none'
 }
 
 export interface WorkerInfo {
@@ -394,7 +366,6 @@ export interface Assignment {
   owner: string
   ticket: string
   updated_at: string
-  updated_by: string | null
 }
 
 export interface AlsoReported {
@@ -409,7 +380,6 @@ export interface Triage {
   status: Exclude<TriageStatus, 'open'>
   note: string
   updated_at: string
-  updated_by: string | null
 }
 
 export interface NotificationConfig {
@@ -469,7 +439,6 @@ export interface PatchRelease {
 
 export interface Rollout {
   done_at: string
-  done_by: string | null
   note: string
 }
 
@@ -564,8 +533,6 @@ export interface TenantStatus {
   configured: boolean
   tenant_id: string | null
   client_id: string | null
-  entra_login: boolean
-  entra_roles: { admin: string; reader: string }
   switches: TenantSwitches
   intune_products: number
   defender_synced_at: string | null

@@ -6,7 +6,7 @@ from sqlalchemy import func, select
 
 from app.collectors.base import CollectedItem
 from app.config import get_settings
-from app.models import AppSetting, Article, ArticleUserState, CollectionRun, Incident, Source, User
+from app.models import AppSetting, Article, ArticleState, CollectionRun, Incident, Source
 from app.models.base import utcnow
 from app.news.ingest import ingest_items
 from app.notify import channels, service
@@ -16,8 +16,6 @@ from app.services.maintenance import (
     backup_status,
     save_retention,
 )
-
-from .conftest import login
 
 
 def _source(db, key="n", section="news", kind="rss"):
@@ -62,8 +60,7 @@ def test_retention_is_off_by_default_and_prunes_when_enabled(db):
     _article(db, news, 1, 10)
     old = _article(db, news, 2, 400)
     kept = _article(db, news, 3, 500)
-    admin = db.scalar(select(User))
-    db.add(ArticleUserState(user_id=admin.id, article_id=kept.id, is_bookmarked=True))
+    db.add(ArticleState(article_id=kept.id, is_bookmarked=True))
     _incident(db, inc, 1, 5)
     _incident(db, inc, 2, 200)
     db.add(CollectionRun(trigger="scheduled", status="succeeded", queued_at=utcnow() - timedelta(days=500)))
@@ -73,7 +70,7 @@ def test_retention_is_off_by_default_and_prunes_when_enabled(db):
     stats = apply_retention(db)
     assert stats == {"articles": 0, "incidents": 0, "runs": 1}  # only run history is always pruned
 
-    save_retention(db, {"enabled": True, "articles_days": 365, "incidents_days": 90}, None)
+    save_retention(db, {"enabled": True, "articles_days": 365, "incidents_days": 90})
     db.commit()
     assert apply_retention(db) == {"articles": 1, "incidents": 1, "runs": 0}
     db.commit()
@@ -84,7 +81,7 @@ def test_retention_is_off_by_default_and_prunes_when_enabled(db):
 
 def test_ingest_skips_items_older_than_retention(db):
     src = _source(db)
-    save_retention(db, {"enabled": True, "articles_days": 90}, None)
+    save_retention(db, {"enabled": True, "articles_days": 90})
     db.commit()
     items = [
         CollectedItem(external_id="new", title="Intune news", url="https://example.com/x", published_at=utcnow()),
@@ -100,7 +97,7 @@ def test_ingest_skips_items_older_than_retention(db):
 
 
 def test_retention_api_validation(client):
-    h = {"X-CSRF-Token": login(client)}
+    h: dict[str, str] = {}
     assert client.get("/api/retention").json() == {"enabled": False, "articles_days": 365, "incidents_days": 365}
     r = client.put("/api/retention", headers=h, json={"enabled": True, "articles_days": 180, "incidents_days": 90})
     assert r.status_code == 200 and r.json()["articles_days"] == 180
@@ -132,15 +129,13 @@ def test_backup_status_and_digest_warning(client, db):
     _record_backup(db, 80)
     assert backup_status(db, settings)["stale"] is True
     assert "3.3 days old" in backup_problem(db, settings)
-
-    login(client)
     status = client.get("/api/system/status").json()
     assert status["backup"]["stale"] is True and status["database_size"] > 0
 
 
 def test_stale_backup_is_reported_even_without_news(db, monkeypatch):
     _record_backup(db, 80)
-    service.save_config(db, {**service.DEFAULTS, "teams": True}, None)
+    service.save_config(db, {**service.DEFAULTS, "teams": True})
     db.commit()
     sent = []
     monkeypatch.setattr(channels, "send_teams", lambda s, payload: sent.append(payload))
@@ -151,7 +146,7 @@ def test_stale_backup_is_reported_even_without_news(db, monkeypatch):
 
 def test_standing_problems_are_reported_once_a_day(db, monkeypatch):
     _record_backup(db, 80)
-    service.save_config(db, {**service.DEFAULTS, "teams": True}, None)
+    service.save_config(db, {**service.DEFAULTS, "teams": True})
     db.commit()
     sent = []
     monkeypatch.setattr(channels, "send_teams", lambda s, payload: sent.append(payload))

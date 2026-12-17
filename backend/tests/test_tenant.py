@@ -1,15 +1,10 @@
 """Microsoft 365 tenant integration (Graph / Defender, mocked) and Sign in with Microsoft (Entra ID)."""
 
-import json
-import time
 from datetime import timedelta
-from urllib.parse import parse_qs, urlsplit
+from urllib.parse import parse_qs
 
 import httpx
-import jwt
 import pytest
-from cryptography.hazmat.primitives.asymmetric import rsa
-from fastapi.testclient import TestClient
 from pydantic import SecretStr
 from sqlalchemy import select
 
@@ -17,13 +12,11 @@ from app.collectors.http import Fetcher, FetchError
 from app.config import get_settings
 from app.integrations import tenant
 from app.integrations.microsoft import MicrosoftClient, NotConfigured
-from app.models import Product, TenantItem, User, VulnerabilityMatch
+from app.models import TenantItem, VulnerabilityMatch
 from app.models.base import utcnow
 from app.notify.digest import build_digest
-from app.services import entra
 from app.vulns.matching import rematch
 
-from .conftest import ADMIN_PASSWORD, login
 from .test_vulns import MSRC_VULN, _product, _vuln
 
 TENANT = "11111111-2222-3333-4444-555555555555"
@@ -152,8 +145,6 @@ def test_service_announcements_sync_and_api(client, db):
     assert again["new"] == 0 and again["updated"] == 0
     mc = db.scalar(select(TenantItem).where(TenantItem.external_id == "MC900001"))
     assert mc.is_major_change and mc.action_required_by.year == 2027 and "new client" in mc.body_text
-
-    login(client)
     r = client.get("/api/tenant/items", params={"kind": "issue", "active": True}).json()
     assert r["total"] == 1 and r["items"][0]["external_id"] == "EX100"
     r = client.get("/api/tenant/items", params={"kind": "message", "major": True}).json()
@@ -247,7 +238,6 @@ def test_defender_exposure_confirms_and_creates_matches(client, db):
     assert by_product[chrome.id].confidence == "confirmed"
     assert "2 exposed devices" in by_product[chrome.id].reasons[0]
     assert by_product[other.id].confidence == "confirmed"  # Defender found it where identifiers did not
-    login(client)
     item = client.get("/api/vulnerabilities", params={"exposed": True}).json()["items"][0]
     assert item["cve_id"] == v.cve_id and item["devices_exposed"] == 2
     detail = client.get(f"/api/vulnerabilities/{v.cve_id}").json()
@@ -255,141 +245,9 @@ def test_defender_exposure_confirms_and_creates_matches(client, db):
 
 
 def test_tenant_status_switches_and_test_endpoint(client):
-    h = {"X-CSRF-Token": login(client)}
+    h: dict[str, str] = {}
     st = client.get("/api/tenant/status").json()
     assert st["configured"] is False and st["switches"]["defender"] is False
     r = client.put("/api/tenant/switches", headers=h, json={"defender": True})
     assert r.json()["defender"] is True
     assert client.post("/api/tenant/test", headers=h).status_code == 409
-
-
-# --- Sign in with Microsoft ----------------------------------------------------------------------------
-
-KEY = rsa.generate_private_key(public_exponent=65537, key_size=2048)
-
-
-def _id_token(nonce: str, **claims):
-    now = int(time.time())
-    body = {
-        "iss": f"https://login.microsoftonline.com/{TENANT}/v2.0",
-        "aud": CLIENT,
-        "sub": "subject",
-        "oid": "00000000-0000-0000-0000-00000000beef",
-        "tid": TENANT,
-        "iat": now,
-        "nbf": now,
-        "exp": now + 3600,
-        "nonce": nonce,
-        "preferred_username": "jane@contoso.com",
-        "name": "Jane Admin",
-        "roles": ["Portal.Reader"],
-        **claims,
-    }
-    return jwt.encode(body, KEY, algorithm="RS256")
-
-
-def test_flow_cookie_is_signed_and_expires():
-    s = _settings(entra_login=True)
-    sealed = entra.seal(s, {"state": "x", "exp": time.time() + 60})
-    assert entra.unseal(s, sealed)["state"] == "x"
-    assert entra.unseal(s, sealed[:-2] + "AA") is None
-    assert entra.unseal(s, entra.seal(s, {"state": "x", "exp": time.time() - 1})) is None
-
-
-def test_id_token_validation():
-    s = _settings(entra_login=True)
-    pub = KEY.public_key()
-    assert entra.validate_id_token(s, _id_token("n1"), "n1", key=pub)["oid"].endswith("beef")
-    for bad in (
-        _id_token("n1", aud="someone-else"),
-        _id_token("n1", iss="https://login.microsoftonline.com/99999999-2222-3333-4444-555555555555/v2.0"),
-        _id_token("n1", exp=int(time.time()) - 3600),
-        _id_token("other-nonce"),
-    ):
-        with pytest.raises(entra.EntraError):
-            entra.validate_id_token(s, bad, "n1", key=pub)
-    other_key = rsa.generate_private_key(public_exponent=65537, key_size=2048)
-    with pytest.raises(entra.EntraError):
-        entra.validate_id_token(s, _id_token("n1"), "n1", key=other_key.public_key())
-
-
-def _entra_app(monkeypatch, s):
-    from app.main import create_app
-
-    app = create_app(s)
-    app.dependency_overrides[get_settings] = lambda: s
-
-    class Keys:
-        def get_signing_key_from_jwt(self, token):
-            return type("K", (), {"key": KEY.public_key()})()
-
-    monkeypatch.setattr(entra, "_jwks", lambda settings: Keys())
-    return app
-
-
-def test_sign_in_with_microsoft_end_to_end_as_reader(db, monkeypatch):
-    s = _settings(entra_login=True)
-    app = _entra_app(monkeypatch, s)
-    with TestClient(app, base_url="http://testserver") as c:
-        assert c.get("/api/auth/providers").json() == {"local": True, "entra": True}
-        r = c.get("/api/auth/entra/start", params={"next": "/security"}, follow_redirects=False)
-        assert r.status_code == 303
-        q = parse_qs(urlsplit(r.headers["location"]).query)
-        assert q["code_challenge_method"] == ["S256"] and q["client_id"] == [CLIENT]
-        assert q["redirect_uri"] == ["http://testserver/api/auth/entra/callback"]
-        nonce = q["nonce"][0]
-        monkeypatch.setattr(entra, "redeem_code", lambda settings, code, verifier, uri: _id_token(nonce))
-
-        # wrong state → back to the login page, no session
-        r = c.get("/api/auth/entra/callback", params={"code": "c", "state": "forged"}, follow_redirects=False)
-        assert r.headers["location"].startswith("/login?error=")
-
-        r = c.get("/api/auth/entra/start", params={"next": "/security"}, follow_redirects=False)
-        q = parse_qs(urlsplit(r.headers["location"]).query)
-        nonce = q["nonce"][0]
-        r = c.get("/api/auth/entra/callback", params={"code": "c", "state": q["state"][0]}, follow_redirects=False)
-        assert r.status_code == 303 and r.headers["location"] == "/security"
-        me = c.get("/api/auth/me").json()
-        assert me["user"]["role"] == "viewer" and me["user"]["auth_provider"] == "entra"
-        assert me["user"]["display_name"] == "Jane Admin"
-        h = {"X-CSRF-Token": me["csrf_token"]}
-        # read-only: no collection runs, no product changes — but own news state is fine
-        assert c.post("/api/collection/runs", headers=h).status_code == 403
-        assert c.put("/api/sla", headers=h, json={}).status_code == 403
-        assert c.post("/api/news/mark-read", headers=h, json={}).status_code == 200
-        assert (
-            c.post("/api/auth/password", headers=h, json={"current_password": "x", "new_password": "y"}).status_code
-            == 400
-        )
-    user = db.scalar(select(User).where(User.external_id.is_not(None)))
-    assert user.username == "jane@contoso.com" and user.password_hash == entra.UNUSABLE_PASSWORD
-
-
-def test_sign_in_without_app_role_or_clashing_local_name_is_refused(db, monkeypatch):
-    s = _settings(entra_login=True)
-    app = _entra_app(monkeypatch, s)
-    with TestClient(app, base_url="http://testserver") as c:
-        for claims, expected in (({"roles": []}, "no access"), ({"preferred_username": "admin"}, "local account")):
-            r = c.get("/api/auth/entra/start", follow_redirects=False)
-            q = parse_qs(urlsplit(r.headers["location"]).query)
-            token = _id_token(q["nonce"][0], **claims)
-            monkeypatch.setattr(entra, "redeem_code", lambda settings, code, verifier, uri, t=token: t)
-            r = c.get("/api/auth/entra/callback", params={"code": "c", "state": q["state"][0]}, follow_redirects=False)
-            assert expected in parse_qs(urlsplit(r.headers["location"]).query)["error"][0]
-            assert c.get("/api/auth/me").status_code == 401
-    # local password login still works (break-glass)
-    with TestClient(app, base_url="http://testserver") as c:
-        assert c.post("/api/auth/login", json={"username": "admin", "password": ADMIN_PASSWORD}).status_code == 200
-
-
-def test_entra_routes_are_off_by_default(client):
-    assert client.get("/api/auth/providers").json() == {"local": True, "entra": False}
-    assert client.get("/api/auth/entra/start", follow_redirects=False).status_code == 404
-
-
-def test_admin_role_from_app_role(db):
-    s = _settings(entra_login=True)
-    claims = json.loads(json.dumps({"oid": "x-1", "preferred_username": "boss@contoso.com", "roles": ["Portal.Admin"]}))
-    u = entra.upsert_user(db, s, claims)
-    assert u.role == "admin" and u.auth_provider == "entra"
-    assert db.scalar(select(Product.id)) is None  # unrelated tables untouched

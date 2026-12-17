@@ -34,7 +34,7 @@ On top of the collected data:
 - **Trends** over any time frame.
 - Printable **report** for any period, plus an optional weekly management summary.
 - **Notifications** to Microsoft Teams and/or email after each run.
-- Per-user **saved views**.
+- Shared **saved views**.
 - Optional **AI summaries** of important news.
 
 Nothing is sent to third parties except the data-source requests themselves and these optional parts, each
@@ -94,24 +94,24 @@ cd ~/news-portal
 
 # 3. Configuration (see section 5)
 cp .env.example .env && chmod 600 .env
-sed -i "s/^APP_SECRET_KEY=.*/APP_SECRET_KEY=$(openssl rand -hex 32)/" .env
 sed -i "s/^POSTGRES_PASSWORD=.*/POSTGRES_PASSWORD=$(openssl rand -hex 24)/" .env
-nano .env        # ADMIN_INITIAL_PASSWORD; for plain HTTP remove the COOKIE_SECURE=true line
+nano .env        # optional: WEB_BIND (who may reach the port), notifications, tenant
 
 # 4. Start
 docker compose -f docker-compose.yml -f docker-compose.standalone.yml up -d --build
 docker compose -f docker-compose.yml -f docker-compose.standalone.yml ps   # all "healthy" after ~1 min
 ```
 
-Open `http://<vm-ip>:8000` and sign in as `admin` with `ADMIN_INITIAL_PASSWORD`. Then change the password
-(account menu → *Change password*).
+Open `http://<vm-ip>:8000`: the dashboard appears right away. There is **no sign-in and no user account** —
+who may reach the portal is decided in front of it (NetBird, firewall, VPN). Set `WEB_BIND` so the port is
+not open to everyone on the network: [no-sign-in.md](no-sign-in.md).
 
 On first start, the worker sees that no scheduled run has happened yet and starts a **catch-up collection run**.
 The first run takes about 5–10 minutes because it loads several months of vulnerability data; later runs are
 much shorter. Follow it under *Collection History*.
 
 **HTTPS (recommended):** switch the VM to HTTPS with the included Caddy overlay by changing `.env`. See
-[https-standalone.md](https-standalone.md). *Sign in with Microsoft* requires HTTPS.
+[https-standalone.md](https-standalone.md).
 
 **Coolify:** the same compose file deploys to Coolify without code changes. See [deployment-coolify.md](deployment-coolify.md).
 
@@ -124,15 +124,12 @@ After a change, run `docker compose up -d` (or `./scripts/update-standalone.sh`)
 
 | Variable | Purpose |
 |---|---|
-| `APP_SECRET_KEY` | Signs sessions and sign-in cookies — long random value (`openssl rand -hex 32`) |
 | `POSTGRES_PASSWORD` | Database password (`openssl rand -hex 24`) |
-| `ADMIN_INITIAL_PASSWORD` | Password of the first administrator (min. 12 characters); only used while no user exists. Not needed with `AUTH_MODE=none` |
 
 ### General (defaults shown)
 
 | Variable | Default | Purpose |
 |---|---|---|
-| `ADMIN_USERNAME` | `admin` | Name of the first administrator |
 | `POSTGRES_DB` / `POSTGRES_USER` | `intel` | Database name / user |
 | `APP_ENV` | `production` | `production` hides the interactive API documentation (`/api/docs`) |
 | `LOG_LEVEL` | `INFO` | `DEBUG` for troubleshooting |
@@ -141,12 +138,11 @@ After a change, run `docker compose up -d` (or `./scripts/update-standalone.sh`)
 | `NVD_API_KEY` | – | Optional, free; makes NVD collection about 10× faster |
 | `MSRC_MONTHS` | `3` | Months of MSRC security update documents kept current |
 | `WEB_CONCURRENCY` | `2` | Web server worker processes |
-| `COOKIE_SECURE` | `true` | Must be `true` behind HTTPS; `false` only for plain HTTP on the LAN |
 | `WEB_PORT` | `8000` | Host port in the plain-HTTP standalone setup |
-| `SESSION_IDLE_HOURS` | `12` | A sign-in ends after this many hours without activity |
-| `SESSION_ABSOLUTE_HOURS` | `168` | A sign-in ends after this many hours at the latest (7 days) |
-| `LOGIN_MAX_FAILURES` | `5` | Failed sign-ins per user name before a temporary lock (per IP address: four times this) |
-| `LOGIN_FAILURE_WINDOW_MINUTES` | `15` | Window in which failures are counted; the lock lifts once older failures leave it |
+| `WEB_BIND` | `0.0.0.0` | Host address the web port listens on (standalone, plain HTTP). `127.0.0.1` or the VM's NetBird address keeps the port off the LAN — see [no-sign-in.md](no-sign-in.md) |
+
+Variables of older versions (`APP_SECRET_KEY`, `ADMIN_*`, `AUTH_MODE`, `COOKIE_SECURE`, `SESSION_*`,
+`LOGIN_*`, `ENTRA_*`) are no longer used and can be removed from `.env`.
 
 Other settings in `backend/app/config.py` (database host and port, pool size, NVD history depth, heartbeat
 and queue intervals) are internal defaults for the Docker setup and do not need changing.
@@ -165,14 +161,11 @@ and queue intervals) are internal defaults for the Docker setup and do not need 
 |---|---|---|
 | `BACKUP_MAX_AGE_HOURS` | `26` | Older last backup → warning on the dashboard and in every digest |
 
-### Microsoft 365 tenant and Entra sign-in ([microsoft-tenant.md](microsoft-tenant.md))
+### Microsoft 365 tenant ([microsoft-tenant.md](microsoft-tenant.md))
 
 | Variable | Purpose |
 |---|---|
 | `MS_TENANT_ID`, `MS_CLIENT_ID`, `MS_CLIENT_SECRET` | Read-only app registration (Service health, Message center, Intune, optionally Defender) |
-| `ENTRA_LOGIN` | `true` shows *Sign in with Microsoft* (needs HTTPS) |
-| `ENTRA_ADMIN_ROLE` / `ENTRA_READER_ROLE` | App role names for administrators / read-only users (`Portal.Admin` / `Portal.Reader`) |
-| `ENTRA_REDIRECT_URI` | Exact redirect URI registered in Entra, e.g. `https://portal.example.ch/api/auth/entra/callback` |
 
 ### AI summaries ([ai-summaries.md](ai-summaries.md))
 
@@ -181,13 +174,6 @@ and queue intervals) are internal defaults for the Docker setup and do not need 
 | `ANTHROPIC_API_KEY` | – | Enables the option in Settings (off until switched on there) |
 | `AI_SUMMARY_MODEL` | `claude-opus-5-5` | Claude model |
 | `AI_SUMMARIES_PER_RUN` | `20` | Cost cap: maximum articles summarised per run |
-
-### Sign-in ([no-sign-in.md](no-sign-in.md))
-
-| Variable | Default | Purpose |
-|---|---|---|
-| `AUTH_MODE` | `login` | `none` switches the sign-in off: every visitor is the administrator. Only behind an authenticating proxy such as NetBird |
-| `WEB_BIND` | `0.0.0.0` | Standalone: host address the web port listens on. With `AUTH_MODE=none` use `127.0.0.1` or the VM's NetBird address |
 
 ### HTTPS with Caddy, standalone only ([https-standalone.md](https-standalone.md))
 
@@ -202,9 +188,10 @@ HTTPS does not answer.
 
 ## 6. First steps in the web interface
 
-Work through these once after installation, as administrator, in **Settings** and the inventory pages:
+Work through these once after installation, in **Settings** and the inventory pages:
 
-1. **Change the admin password**: account menu → *Change password*.
+1. **Your name** (Settings → *Your name*): stored per browser; used for *Me* when assigning CVEs and for
+   *assigned to you*. Everyone sets it in their own browser.
 2. **Monitored Products**: the inventory starts with common Microsoft products and a few others (from
    `config/products.yaml`).
    - Remove what you do not run and add what you do. Each product has CPE patterns (for NVD) and MSRC product names.
@@ -224,18 +211,12 @@ Work through these once after installation, as administrator, in **Settings** an
 8. **Settings → AI summaries of news** (optional): switch on once `ANTHROPIC_API_KEY` is set.
 9. **Backups**: set up the daily cron job (section 9). Its first run appears in Settings → Backups.
 
-### Users and roles
+### No accounts
 
-- **Administrator**: can do everything.
-- **Reader**: read-only. A reader can read everything and manage their own read/bookmark state and saved
-  views, but cannot change data or settings.
-- The **local administrator** comes from `ADMIN_USERNAME` / `ADMIN_INITIAL_PASSWORD`. It is always kept as
-  emergency access.
-- **More users** sign in with Microsoft (`ENTRA_LOGIN=true`): assign them the app role `Portal.Admin` or
-  `Portal.Reader` in Entra. Users without a role are refused. Setup: [microsoft-tenant.md](microsoft-tenant.md).
-- **Forgotten local password**:
-  `docker compose exec web python -m app.cli reset-password admin`. It prompts for the new password and
-  signs the user out everywhere.
+- The portal has no users, roles or passwords. Everyone who reaches it can do everything.
+- Read marks, bookmarks and saved views are **shared** by everyone.
+- The CVE owner is a free-text name. *My items* and *assigned to you* use the name set in this browser.
+- Access control belongs in front of the portal: NetBird, VPN, firewall. See [no-sign-in.md](no-sign-in.md).
 
 ## 7. Using the portal
 
@@ -249,10 +230,10 @@ Work through these once after installation, as administrator, in **Settings** an
 | **Microsoft 365 Tenant** | Service health incidents and Message center posts of your tenant. The menu item (and the *On my devices* filter) only appears when a tenant is connected |
 | **Trends** | Open / overdue / exploited over time; new vs closed and cyberattacks per week or month |
 | **Weekly Report** | Printable management summary for any period; *Print / save as PDF* |
-| **Monitored Products** | The inventory the matching is based on (admins edit). The card *Make the numbers exact* lists products whose matches stay "potential" because no version is entered; there you enter versions or mark a product **Kept current** |
-| **Sources** | Collection sources and their health (admins edit). *Broken* (failing for 3+ days) and *quiet* (nothing new for 60+ days) sources come with advice and *Change URL* / *Disable* buttons; *Needs action* shows only those |
+| **Monitored Products** | The inventory the matching is based on The card *Make the numbers exact* lists products whose matches stay "potential" because no version is entered; there you enter versions or mark a product **Kept current** |
+| **Sources** | Collection sources and their health. *Broken* (failing for 3+ days) and *quiet* (nothing new for 60+ days) sources come with advice and *Change URL* / *Disable* buttons; *Needs action* shows only those |
 | **Collection History** | Every run with its steps, counts and errors; *Run now* starts a manual run |
-| **Settings** | Account, schedule, notifications, due dates, retention, tenant, AI, backups, database, worker |
+| **Settings** | Your name, schedule, notifications, due dates, retention, tenant, AI, backups, database, worker |
 
 The navigation is grouped into *Overview*, *Intelligence* and *Administration*. Below it, a
 *System / Light / Dark* switch sets the colour theme. The choice is stored per browser, and printing always
@@ -271,8 +252,8 @@ uses the light theme.
   - the latest Patch Tuesday release when it is more than seven days old and not yet rolled out to every
     affected product;
   - important news you have not read (last 30 days);
-  - open CVEs assigned to you (owner = your user or display name);
-  - for admins: potential matches on products without deployed versions (entering versions turns them
+  - open CVEs assigned to you (owner = the name set in this browser under Settings → *Your name*);
+  - potential matches on products without deployed versions (entering versions turns them
     into confirmed matches or removes them);
   - cyberattacks in CH/DE/AT in the last seven days.
 
@@ -391,7 +372,7 @@ Run the backup daily from cron after the collection run:
 ```
 
 - **Keep a copy off the VM**: use Proxmox Backup or rsync to a NAS.
-- **Treat dumps like credentials**: they contain password hashes and sessions.
+- **Treat dumps as confidential**: they contain your product inventory and assessments.
 - **What is not in a backup**: `.env` (keep it in your password manager) and the code (it is in Git).
 
 ## 10. Monitoring and troubleshooting
@@ -404,9 +385,8 @@ Run the backup daily from cron after the collection run:
 | NVD slow / rate-limited | Set `NVD_API_KEY` |
 | No Teams / email messages | Settings → Notifications: channel *configured*? *Send test message*; the card shows the last result per channel |
 | "Backup overdue" on the dashboard | cron job and `backup.log` |
-| Sign in with Microsoft fails | Error text on the login page; [microsoft-tenant.md → Troubleshooting](microsoft-tenant.md#troubleshooting) |
 | Tenant checks fail | Settings → Microsoft 365 tenant → *Test connection* names the missing permission |
-| Login loop over plain HTTP | `COOKIE_SECURE` must be `false` without HTTPS |
+| "Missing X-Portal-Request header", "Cross-site request rejected" or "Cross-origin request rejected" (403) | A change was sent without the portal's own page, e.g. by a script or another website. Use the portal page; scripts must send `X-Portal-Request: 1` and no foreign `Origin` |
 | Disk usage | Settings → Database shows the size; enable data retention; `docker system df` |
 
 Logs are JSON lines on stdout. Docker keeps them per container (`docker compose logs`).
@@ -435,12 +415,11 @@ when the whole VM is down.
 ## 11. Security notes
 
 - **Exposure**: serve it on the LAN or VPN only. Do not forward it from the internet. Prefer HTTPS.
-- **Without sign-in** (`AUTH_MODE=none`): the proxy in front is the only access control, so the web port
-  must not be reachable past it (`WEB_BIND`, firewall). See [no-sign-in.md](no-sign-in.md).
+- **No sign-in**: the proxy in front (NetBird, VPN) is the only access control, so the web port must not
+  be reachable past it (`WEB_BIND`, firewall). See [no-sign-in.md](no-sign-in.md).
 - **Secrets**: keep them in `.env` only (`chmod 600`); `.env` is git-ignored. The Teams webhook URL and the client
   secret are credentials.
 - **Microsoft app registration**: read-only permissions only.
-- **Readers**: enforced as read-only on the server, not just hidden in the UI.
 - **Review and accepted risks**: [security-review.md](security-review.md).
 
 ## 12. Development
@@ -462,11 +441,11 @@ Changes go to `main` only after these pass. The VM deploys from `main`.
 | [user-manual.md](user-manual.md) | Short manual for everyday users: daily routine, search, assessing CVEs, filters |
 | [deployment-standalone.md](deployment-standalone.md) | Installing on a Proxmox VM step by step |
 | [https-standalone.md](https-standalone.md) | HTTPS with Caddy on the VM |
-| [no-sign-in.md](no-sign-in.md) | Running without sign-in behind NetBird or another authenticating proxy |
+| [no-sign-in.md](no-sign-in.md) | Access without sign-in: NetBird, `WEB_BIND`, firewall check, your name |
 | [deployment-coolify.md](deployment-coolify.md) | Deploying with Coolify |
 | [backup-restore.md](backup-restore.md) | Backups, cron, off-site copies, restore and restore test |
 | [notifications.md](notifications.md) | Teams / email digest and the weekly summary |
-| [microsoft-tenant.md](microsoft-tenant.md) | Tenant connection, Intune, Defender, Sign in with Microsoft |
+| [microsoft-tenant.md](microsoft-tenant.md) | Tenant connection, Intune, Defender |
 | [ai-summaries.md](ai-summaries.md) | Optional AI news summaries: data, cost, setup |
 | [architecture.md](architecture.md) | Design decisions, modules, database schema |
 | [security-review.md](security-review.md) | Security review and dependency audit |

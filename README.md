@@ -15,9 +15,9 @@ repository.
 > they escalate), a **digest to Microsoft Teams or email** after each run, **EPSS** exploit-prediction
 > scores, **remediation due dates**, a **Patch Tuesday** view per Microsoft release, suggested deployed
 > versions per product, backup monitoring, optional data retention and an optional **Microsoft 365 tenant**
-> connection (Service health, Message center, versions from Intune, Defender exposure, Sign in with Microsoft —
+> connection (Service health, Message center, versions from Intune, Defender exposure —
 > [`docs/microsoft-tenant.md`](docs/microsoft-tenant.md)), **Trends** charts, a printable **weekly report**
-> with a scheduled weekly summary, per-user **saved views** and optional **AI summaries** of important news
+> with a scheduled weekly summary, shared **saved views** and optional **AI summaries** of important news
 > ([`docs/ai-summaries.md`](docs/ai-summaries.md)), with a time-frame filter (presets or custom range) on all
 > list pages, Trends and the report, a **priority view**, **owner and ticket** per CVE, cyberattack
 > duplicates merged across sources, an outside **health check** (`scripts/healthcheck.sh`), *kept current*
@@ -50,8 +50,7 @@ config/              non-secret seed data                  docs/           archi
 ## Production deployment
 
 Follow [`docs/deployment-coolify.md`](docs/deployment-coolify.md): connect the GitHub App, create a
-Docker Compose resource on branch `main`, set `APP_SECRET_KEY`, `POSTGRES_PASSWORD` and
-`ADMIN_INITIAL_PASSWORD`, assign `https://<domain>:8000` to the `web` service, deploy. Every push to
+Docker Compose resource on branch `main`, set `POSTGRES_PASSWORD`, assign `https://<domain>:8000` to the `web` service, deploy. Every push to
 `main` redeploys; the database volume is kept.
 
 Without Coolify (e.g. directly on a Proxmox VM): see [`docs/deployment-standalone.md`](docs/deployment-standalone.md),
@@ -67,11 +66,10 @@ suite starts its own temporary PostgreSQL).
 python -m venv .venv && . .venv/bin/activate            # Windows: .venv\Scripts\activate
 pip install -e "backend[dev]"
 cd backend
-export APP_ENV=development COOKIE_SECURE=false \
-       APP_SECRET_KEY=$(openssl rand -hex 32) \
+export APP_ENV=development \
        DATABASE_URL=postgresql://user:pass@localhost:5432/intel \
-       POSTGRES_PASSWORD=unused ADMIN_INITIAL_PASSWORD='a-long-dev-password'
-python -m app.cli prestart                                # migrate + create the admin
+       POSTGRES_PASSWORD=unused
+python -m app.cli prestart                                # migrate + seed sources and products
 uvicorn app.main:create_app --factory --reload --port 8000
 python -m app.worker                                      # second terminal: the worker
 
@@ -84,7 +82,7 @@ In development, API docs are available at `/api/docs` (disabled in production).
 ### Running the whole stack with Docker
 
 ```bash
-cp .env.example .env      # fill in the values; set COOKIE_SECURE=false for plain http
+cp .env.example .env      # fill in the values
 docker compose up --build
 ```
 
@@ -113,6 +111,7 @@ The image installs only from `requirements.lock` (with hashes) and `package-lock
 ## Security notes
 
 - No secrets in the repository; production values live in Coolify's environment variables.
-- Passwords: Argon2id. Sessions: random tokens, stored only as HMAC; `HttpOnly`, `Secure`,
-  `SameSite=Lax` cookies; CSRF token on every state-changing request; login throttling.
+- No sign-in and no user accounts: access is controlled in front of the portal (Coolify's proxy with
+  its own authentication, or NetBird — see [`docs/no-sign-in.md`](docs/no-sign-in.md)). Changes require
+  the `X-Portal-Request` header and a same-origin request, so other websites cannot make them.
 - Only the `web` service is reachable, through Coolify's HTTPS proxy. The database has no published port.

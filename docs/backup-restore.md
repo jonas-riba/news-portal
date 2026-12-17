@@ -51,7 +51,7 @@ A backup on the same VM does not survive the loss of the VM. Pick at least one:
 - copy the dumps to another machine or NAS, e.g. a second cron line:
   `0 7 * * * rsync -a --delete $HOME/news-portal-backups/ nas:/backups/news-portal/`
 
-Dumps contain usernames, password **hashes** and session data — store them like credentials.
+Dumps contain your product inventory, assessments and notes — keep them confidential.
 
 ### Restore
 
@@ -61,8 +61,8 @@ cd ~/news-portal
 ```
 
 You are asked to type `restore`. The current state is backed up first (the newest file in the backup
-folder), so a mistaken restore can be undone by restoring that file. Afterwards sign in again — sessions
-from the backup time may still be valid, newer ones are not.
+folder), so a mistaken restore can be undone by restoring that file. A dump from an older version is
+migrated automatically on the next start of `web`.
 
 A dump from an **older** version of the portal is migrated to the current schema when web starts. A dump
 from a **newer** version cannot be restored into older code: update the code first
@@ -78,7 +78,7 @@ git clone https://github.com/<owner>/news-portal.git ~/restore-test && cd ~/rest
 cp ~/news-portal/.env . && echo "WEB_PORT=8001" >> .env
 docker compose -f docker-compose.yml -f docker-compose.standalone.yml up -d --build
 BACKUP_DIR=~/restore-test-backups ./scripts/restore.sh --yes ~/news-portal-backups/<file>.dump
-# check http://<vm-ip>:8001 — sign in, look at news, vulnerabilities, cyberattacks — then remove it:
+# check port 8001 (on the VM, or the LAN if WEB_BIND allows it) — look at news, vulnerabilities, cyberattacks — then remove it:
 docker compose -f docker-compose.yml -f docker-compose.standalone.yml down -v && cd ~ && rm -rf ~/restore-test ~/restore-test-backups
 ```
 
@@ -104,7 +104,6 @@ docker compose -f docker-compose.yml -f docker-compose.standalone.yml down -v &&
 
 ## What is not in the backup
 
-- Secrets (`.env` / Coolify environment variables): keep `APP_SECRET_KEY` and `POSTGRES_PASSWORD` in
-  your password manager. Without the original `APP_SECRET_KEY` existing sessions are invalid (users just
-  sign in again); everything else works.
+- Secrets (`.env` / Coolify environment variables): keep `POSTGRES_PASSWORD` and the other
+  secrets (webhook, SMTP, tenant client secret) in your password manager.
 - Logs (Docker's json-file logs, rotated).

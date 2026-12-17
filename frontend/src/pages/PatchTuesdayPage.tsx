@@ -4,8 +4,7 @@ import { Link, useSearchParams } from 'react-router'
 import { EmptyState, PageHeader, Select, StatCard } from '@/components/common'
 import { EpssBadge, ExploitBadges, SeverityBadge, TriageBadge } from '@/components/vuln'
 import { Alert, Badge, Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
-import { ApiError, api, isAdmin, type PatchRelease, type PatchReleaseDetail, type Rollout } from '@/lib/api'
-import { useAuth } from '@/lib/auth'
+import { ApiError, api, type PatchRelease, type PatchReleaseDetail, type Rollout } from '@/lib/api'
 import { formatDateTime } from '@/lib/utils'
 
 /** Handled share of a product's CVEs as a meter with a text label (never colour alone). */
@@ -33,7 +32,7 @@ function Progress({ handled, inProgress, total }: { handled: number; inProgress:
 }
 
 /** One checklist item: the release's update is deployed to this product. */
-function RolloutToggle({ release, productId, productName, rollout, canEdit }: { release: string; productId: number; productName: string; rollout: Rollout | null; canEdit: boolean }) {
+function RolloutToggle({ release, productId, productName, rollout }: { release: string; productId: number; productName: string; rollout: Rollout | null }) {
   const qc = useQueryClient()
   const save = useMutation({
     mutationFn: (done: boolean) =>
@@ -50,7 +49,7 @@ function RolloutToggle({ release, productId, productName, rollout, canEdit }: { 
           type="checkbox"
           className="size-4 accent-primary"
           checked={done}
-          disabled={!canEdit || save.isPending}
+          disabled={save.isPending}
           onChange={(e) => save.mutate(e.target.checked)}
           aria-label={`Update rolled out to ${productName}`}
         />
@@ -58,7 +57,7 @@ function RolloutToggle({ release, productId, productName, rollout, canEdit }: { 
       </label>
       {rollout && !save.isPending && (
         <span className="text-xs text-muted-foreground">
-          {rollout.done_by ?? 'system'} · {formatDateTime(rollout.done_at)}
+          {formatDateTime(rollout.done_at)}
         </span>
       )}
       {save.data && save.data.patched > 0 && <span className="text-xs text-success">{save.data.patched} CVEs marked patched</span>}
@@ -69,7 +68,6 @@ function RolloutToggle({ release, productId, productName, rollout, canEdit }: { 
 
 export function PatchTuesdayPage() {
   const [params, setParams] = useSearchParams()
-  const admin = isAdmin(useAuth().user)
   const releases = useQuery({ queryKey: ['patch-releases'], queryFn: () => api<PatchRelease[]>('/api/patch-tuesday') })
   const selected = params.get('release') ?? releases.data?.[0]?.release ?? null
   const detail = useQuery({
@@ -181,7 +179,7 @@ export function PatchTuesdayPage() {
                     {d.products.map((p) => (
                       <tr key={p.product_id} className="align-top">
                         <td className="py-2 pr-3">
-                          <RolloutToggle release={d.release} productId={p.product_id} productName={p.product_name} rollout={p.rollout} canEdit={admin} />
+                          <RolloutToggle release={d.release} productId={p.product_id} productName={p.product_name} rollout={p.rollout} />
                         </td>
                         <td className="py-2 pr-3">
                           <Link className="font-medium hover:underline" to={`${securityLink()}&product_id=${p.product_id}`}>
@@ -237,7 +235,7 @@ export function PatchTuesdayPage() {
                       >
                         {v.cve_id}
                       </Link>
-                      <TriageBadge triage={v.triage === 'open' ? null : { status: v.triage, note: '', updated_at: '', updated_by: null }} />
+                      <TriageBadge triage={v.triage === 'open' ? null : { status: v.triage, note: '', updated_at: '' }} />
                       <SeverityBadge severity={v.severity} score={v.cvss_score} />
                       <ExploitBadges exploited={v.exploited} isKev={v.is_kev} disclosed={v.publicly_disclosed} />
                       <EpssBadge score={v.epss_score} />

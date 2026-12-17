@@ -12,7 +12,6 @@ from app.models.base import utcnow
 from app.news.sources import default_seed_file, validate_source
 from app.services.attention import attention
 
-from .conftest import login
 from .test_insights import _matched
 
 
@@ -40,14 +39,14 @@ def _incident(db, n, country, days_ago=1):
 
 def test_attention_lists_what_needs_action_most_urgent_first(db):
     settings = get_settings()
-    assert attention(db, settings, 1)["items"] == []  # all clear on an empty portal
+    assert attention(db, settings)["items"] == []  # all clear on an empty portal
 
     v = _matched(db, days_ago=1)
     v.exploited = True
     db.commit()
     _incident(db, 1, "CH")
     _incident(db, 2, "US")
-    a = attention(db, settings, 1)
+    a = attention(db, settings)
     keys = [i["key"] for i in a["items"]]
     assert keys[0] == "exploited" and "dach" in keys
     exploited = a["items"][0]
@@ -70,7 +69,6 @@ def test_attention_endpoint_and_tenant_items(client, db):
         )
     )
     db.commit()
-    login(client)
     r = client.get("/api/dashboard/attention").json()
     # the tenant is not configured in tests, so its items are not part of the list
     assert all(i["key"] != "tenant-incidents" for i in r["items"]) and r["badges"]["tenant"] == 0
@@ -79,7 +77,6 @@ def test_attention_endpoint_and_tenant_items(client, db):
 def test_search_finds_cves_news_incidents_and_products(client, db):
     _matched(db)
     _incident(db, 7, "CH")
-    login(client)
     r = client.get("/api/search", params={"q": "cve-2026-2000"}).json()
     assert [c["cve_id"] for c in r["cves"]] == ["CVE-2026-2000"] and r["cves"][0]["relevant"] is True
     r = client.get("/api/search", params={"q": "chrome"}).json()
@@ -93,7 +90,6 @@ def test_csv_exports_follow_filters_and_neutralise_formulas(client, db):
     _matched(db)
     _incident(db, 99, "CH")
     _incident(db, 3, "US")
-    login(client)
     r = client.get("/api/vulnerabilities/export.csv")
     assert r.status_code == 200 and r.headers["content-type"].startswith("text/csv")
     assert "attachment" in r.headers["content-disposition"]
@@ -162,7 +158,6 @@ def test_seed_registry_is_valid():
 
 def test_vulnerability_detail_still_served(client, db):
     _matched(db)
-    login(client)
     assert client.get("/api/vulnerabilities/CVE-2026-2000").json()["cve_id"] == "CVE-2026-2000"
     assert db.query(Vulnerability).count() == 1
 

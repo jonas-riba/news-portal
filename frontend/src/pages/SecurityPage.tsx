@@ -12,8 +12,8 @@ import { Button } from '@/components/ui/button'
 import { Alert, Badge, Card } from '@/components/ui/card'
 import { Input, Label } from '@/components/ui/form'
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/overlay'
-import { ApiError, api, type Assignment, isAdmin, type Product, type TriageStatus, type VulnDetail, type VulnPage } from '@/lib/api'
-import { useAuth } from '@/lib/auth'
+import { ApiError, api, type Assignment, type Product, type TriageStatus, type VulnDetail, type VulnPage } from '@/lib/api'
+import { useMyName } from '@/lib/me'
 import { useAttention } from '@/components/Attention'
 import { cn, formatDateTime, safeHref } from '@/lib/utils'
 
@@ -68,7 +68,7 @@ function TicketRef({ ticket }: { ticket: string }) {
 
 function AssignmentEditor({ cve, current }: { cve: string; current: Assignment | null }) {
   const invalidate = useInvalidateVulns()
-  const { user } = useAuth()
+  const me = useMyName()
   const [owner, setOwner] = useState(current?.owner ?? '')
   const [ticket, setTicket] = useState(current?.ticket ?? '')
   const save = useMutation({
@@ -76,16 +76,11 @@ function AssignmentEditor({ cve, current }: { cve: string; current: Assignment |
     onSuccess: invalidate,
   })
   const dirty = owner.trim() !== (current?.owner ?? '') || ticket.trim() !== (current?.ticket ?? '')
-  const me = user?.display_name || user?.username || ''
   return (
     <section className="grid gap-2 rounded-md border p-3">
       <div className="flex flex-wrap items-center gap-2">
         <h4 className="font-medium">Owner &amp; ticket</h4>
-        {current && (
-          <span className="text-xs text-muted-foreground">
-            {current.updated_by ?? 'system'} · {formatDateTime(current.updated_at)}
-          </span>
-        )}
+        {current && <span className="text-xs text-muted-foreground">{formatDateTime(current.updated_at)}</span>}
       </div>
       <div className="flex flex-wrap items-end gap-2">
         <div className="grid min-w-40 flex-1 gap-1">
@@ -95,7 +90,7 @@ function AssignmentEditor({ cve, current }: { cve: string; current: Assignment |
           <div className="flex gap-1">
             <Input id="assign-owner" list="vuln-owner-names" placeholder="Who handles it" value={owner} onChange={(e) => setOwner(e.target.value)} maxLength={100} />
             {me && owner.trim() !== me && (
-              <Button type="button" variant="outline" size="sm" onClick={() => setOwner(me)} title="Assign to yourself">
+              <Button type="button" variant="outline" size="sm" onClick={() => setOwner(me)} title={`Assign to ${me} (your name in Settings)`}>
                 Me
               </Button>
             )}
@@ -135,11 +130,7 @@ function TriageEditor({ cve, current }: { cve: string; current: VulnDetail['tria
       <div className="flex flex-wrap items-center gap-2">
         <h4 className="font-medium">Your assessment</h4>
         <TriageBadge triage={current} />
-        {current && (
-          <span className="text-xs text-muted-foreground">
-            {current.updated_by ?? 'system'} · {formatDateTime(current.updated_at)}
-          </span>
-        )}
+        {current && <span className="text-xs text-muted-foreground">{formatDateTime(current.updated_at)}</span>}
       </div>
       <div className="flex flex-wrap items-end gap-2">
         <div className="grid gap-1">
@@ -229,7 +220,6 @@ function Chip({ on, onClick, children }: { on: boolean; onClick: () => void; chi
 }
 
 function VulnDetailDialog({ cve, onClose }: { cve: string; onClose: () => void }) {
-  const { user } = useAuth()
   const q = useQuery({ queryKey: ['vulnerability', cve], queryFn: () => api<VulnDetail>(`/api/vulnerabilities/${cve}`) })
   const v = q.data
   return (
@@ -258,24 +248,8 @@ function VulnDetailDialog({ cve, onClose }: { cve: string; onClose: () => void }
                 {v.kev_required_action && <div className="mt-1">Required action: {v.kev_required_action}</div>}
               </Alert>
             )}
-            {isAdmin(user) ? (
-              <>
-                <TriageEditor key={v.triage?.updated_at ?? 'open'} cve={v.cve_id} current={v.triage} />
-                <AssignmentEditor key={v.assignment?.updated_at ?? 'none'} cve={v.cve_id} current={v.assignment} />
-              </>
-            ) : (
-              <div className="flex flex-wrap items-center gap-2 rounded-md border p-3">
-                <span className="font-medium">Triage</span>
-                <TriageBadge triage={v.triage} />
-                {v.triage?.note && <span className="text-muted-foreground">{v.triage.note}</span>}
-                {v.assignment?.owner && (
-                  <span className="inline-flex items-center gap-1">
-                    <UserRound className="size-3.5" /> {v.assignment.owner}
-                  </span>
-                )}
-                {v.assignment?.ticket && <TicketRef ticket={v.assignment.ticket} />}
-              </div>
-            )}
+            <TriageEditor key={v.triage?.updated_at ?? 'open'} cve={v.cve_id} current={v.triage} />
+            <AssignmentEditor key={v.assignment?.updated_at ?? 'none'} cve={v.cve_id} current={v.assignment} />
             {v.defender && (
               <section className="rounded-md border p-3">
                 <h4 className="mb-1 font-medium">On your devices (Microsoft Defender)</h4>
@@ -463,8 +437,6 @@ function VulnDetailDialog({ cve, onClose }: { cve: string; onClose: () => void }
 }
 
 export function SecurityPage() {
-  const { user } = useAuth()
-  const admin = isAdmin(user)
   const [params, setParams] = useSearchParams()
   const [search, setSearch] = useState(params.get('q') ?? '')
   // the open CVE is part of the URL, so a CVE can be linked and opened from search
@@ -502,12 +474,18 @@ export function SecurityPage() {
   triage.forEach((t) => query.append('triage', t))
   query.set('focus', focus)
   query.set('page_size', String(PAGE_SIZE))
+  // "My items" (?mine=true, also linked from the dashboard) = owner is the name this browser uses.
+  const myName = useMyName()
+  const mine = params.get('mine') === 'true'
+  query.delete('mine')
+  if (mine && myName) query.set('owner', myName)
   const queryKey = query.toString()
   useEffect(() => setSelected([]), [queryKey])
   const vulns = useQuery({
     queryKey: ['vulnerabilities', query.toString()],
     queryFn: () => api<VulnPage>(`/api/vulnerabilities?${query.toString()}`),
     placeholderData: keepPreviousData,
+    enabled: !mine || !!myName,
   })
   const products = useQuery({ queryKey: ['products'], queryFn: () => api<Product[]>('/api/products') })
 
@@ -622,7 +600,7 @@ export function SecurityPage() {
           <Button
             variant={params.get('mine') === 'true' ? 'default' : 'outline'}
             size="sm"
-            title="Vulnerabilities whose owner is you (your user or display name)"
+            title={myName ? `Vulnerabilities whose owner is ${myName}` : 'Set your name in Settings first'}
             onClick={() => set('mine', params.get('mine') === 'true' ? null : 'true')}
           >
             <UserRound /> My items
@@ -661,11 +639,16 @@ export function SecurityPage() {
         </div>
       </Card>
 
+      {mine && !myName && (
+        <Alert>
+          “My items” needs your name: set it in <Link to="/settings#your-name" className="underline">Settings</Link>.
+        </Alert>
+      )}
       {vulns.isError && <Alert>Could not load vulnerabilities: {(vulns.error as Error).message}</Alert>}
       <div className="flex items-center justify-between text-sm text-muted-foreground">
         <span>{data ? `${data.total} vulnerabilit${data.total === 1 ? 'y' : 'ies'}` : 'Loading…'}</span>
         <span className="flex items-center gap-3">
-          {admin && data && data.items.length > 0 && (
+          {data && data.items.length > 0 && (
             <button
               type="button"
               className="text-primary hover:underline"
@@ -677,7 +660,7 @@ export function SecurityPage() {
           {vulns.isFetching && <RefreshCw className="size-4 animate-spin" />}
         </span>
       </div>
-      {admin && selected.length > 0 && <BulkBar selected={selected} onDone={() => setSelected([])} />}
+      {selected.length > 0 && <BulkBar selected={selected} onDone={() => setSelected([])} />}
       {data && data.items.length === 0 && (
         <EmptyState title="No matching vulnerabilities">
           {anyFilter ? 'Try other filters.' : 'Nothing matched yet — vulnerabilities are collected with every scheduled run (or “Run collection now”).'}
@@ -687,17 +670,15 @@ export function SecurityPage() {
       <div className="grid gap-2">
         {data?.items.map((v) => (
           <Card key={v.cve_id} className="flex items-stretch p-0">
-            {admin && (
-              <label className="flex cursor-pointer items-start py-4 pl-4">
-                <input
-                  type="checkbox"
-                  className="mt-0.5 size-4 accent-primary"
-                  aria-label={`Select ${v.cve_id}`}
-                  checked={selected.includes(v.cve_id)}
-                  onChange={() => setSelected(toggle(selected, v.cve_id))}
-                />
-              </label>
-            )}
+            <label className="flex cursor-pointer items-start py-4 pl-4">
+              <input
+                type="checkbox"
+                className="mt-0.5 size-4 accent-primary"
+                aria-label={`Select ${v.cve_id}`}
+                checked={selected.includes(v.cve_id)}
+                onChange={() => setSelected(toggle(selected, v.cve_id))}
+              />
+            </label>
             <button type="button" onClick={() => setOpen(v.cve_id)} className="grid min-w-0 flex-1 gap-2 p-4 text-left hover:bg-accent/40">
               <div className="flex flex-wrap items-center gap-2">
                 <span className="font-mono text-sm font-semibold">{v.cve_id}</span>

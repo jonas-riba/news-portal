@@ -10,7 +10,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 
-from app.api.deps import CurrentUser, DbDep
+from app.api.deps import DbDep
 from app.api.routes.vulnerabilities import product_counts
 from app.models import Product
 from app.vulns.matching import rematch
@@ -99,7 +99,7 @@ def _out(p: Product, counts: dict[int, dict[str, int]]) -> ProductOut:
 
 
 @router.get("", response_model=list[ProductOut])
-def list_products(_: CurrentUser, db: DbDep) -> list[ProductOut]:
+def list_products(db: DbDep) -> list[ProductOut]:
     counts = product_counts(db)
     return [_out(p, counts) for p in db.scalars(select(Product).order_by(Product.name)).all()]
 
@@ -119,7 +119,7 @@ def _save_and_rematch(db: DbDep, p: Product) -> ProductOut:
 
 
 @router.post("", response_model=ProductOut, status_code=status.HTTP_201_CREATED)
-def create_product(body: ProductIn, _: CurrentUser, db: DbDep) -> ProductOut:
+def create_product(body: ProductIn, db: DbDep) -> ProductOut:
     data = _clean(body.model_dump())
     try:
         validate_product(data)
@@ -131,7 +131,7 @@ def create_product(body: ProductIn, _: CurrentUser, db: DbDep) -> ProductOut:
 
 
 @router.patch("/{product_id}", response_model=ProductOut)
-def update_product(product_id: int, body: ProductPatch, _: CurrentUser, db: DbDep) -> ProductOut:
+def update_product(product_id: int, body: ProductPatch, db: DbDep) -> ProductOut:
     p = db.get(Product, product_id)
     if p is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Product not found")
@@ -148,7 +148,7 @@ def update_product(product_id: int, body: ProductPatch, _: CurrentUser, db: DbDe
 
 
 @router.get("/{product_id}/version-hints")
-def get_version_hints(product_id: int, _: CurrentUser, db: DbDep) -> dict:
+def get_version_hints(product_id: int, db: DbDep) -> dict:
     p = db.get(Product, product_id)
     if p is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Product not found")
@@ -156,7 +156,7 @@ def get_version_hints(product_id: int, _: CurrentUser, db: DbDep) -> dict:
 
 
 @router.delete("/{product_id}", status_code=status.HTTP_204_NO_CONTENT)
-def delete_product(product_id: int, _: CurrentUser, db: DbDep) -> Response:
+def delete_product(product_id: int, db: DbDep) -> Response:
     p = db.get(Product, product_id)
     if p is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Product not found")

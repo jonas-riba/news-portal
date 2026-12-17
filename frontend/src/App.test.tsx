@@ -4,7 +4,6 @@ import userEvent from '@testing-library/user-event'
 import { MemoryRouter } from 'react-router'
 import { describe, expect, it, vi } from 'vitest'
 import { App } from './App'
-import { AuthProvider } from './lib/auth'
 
 type Handler = (url: string, init?: RequestInit) => [number, unknown]
 
@@ -23,15 +22,12 @@ function renderApp(path = '/') {
   return render(
     <QueryClientProvider client={qc}>
       <MemoryRouter initialEntries={[path]}>
-        <AuthProvider>
-          <App />
-        </AuthProvider>
+        <App />
       </MemoryRouter>
     </QueryClientProvider>,
   )
 }
 
-const SESSION = { user: { id: 1, username: 'admin', role: 'admin' }, csrf_token: 'csrf-1' }
 const WORKER = { online: true, leader: { hostname: 'worker-1' }, last_seen_at: new Date().toISOString(), workers: [] }
 const DASHBOARD = {
   news: { new_today: 4, unread: 120, important_unread: 3 },
@@ -98,40 +94,34 @@ const ARTICLE = {
 }
 
 describe('App', () => {
-  it('redirects to the login page when not signed in', async () => {
-    serve(() => [401, { detail: 'Not authenticated' }])
+  it('opens the dashboard directly — there is no sign-in', async () => {
+    serve((url) => (url.endsWith('/api/dashboard') ? [200, DASHBOARD] : [404, { detail: 'Not Found' }]))
     renderApp('/')
-    expect(await screen.findByRole('button', { name: 'Sign in' })).toBeInTheDocument()
-  })
-
-  it('shows the server error for bad credentials, then signs in to the dashboard', async () => {
-    let attempts = 0
-    serve((url) => {
-      if (url.endsWith('/api/auth/me')) return [401, { detail: 'Not authenticated' }]
-      if (url.endsWith('/api/auth/login')) {
-        attempts += 1
-        return attempts === 1 ? [401, { detail: 'Invalid username or password' }] : [200, SESSION]
-      }
-      if (url.endsWith('/api/dashboard')) return [200, DASHBOARD]
-      return [404, { detail: 'Not Found' }]
-    })
-    const user = userEvent.setup()
-    renderApp('/')
-    await user.type(await screen.findByLabelText('Username'), 'admin')
-    await user.type(screen.getByLabelText('Password'), 'wrong password')
-    await user.click(screen.getByRole('button', { name: 'Sign in' }))
-    expect(await screen.findByRole('alert')).toHaveTextContent('Invalid username or password')
-    expect(screen.getByLabelText('Password')).toHaveValue('')
-
-    await user.type(screen.getByLabelText('Password'), 'correct password')
-    await user.click(screen.getByRole('button', { name: 'Sign in' }))
     expect(await screen.findByRole('heading', { name: 'Dashboard' })).toBeInTheDocument()
     expect(await screen.findByText('Setup Assistant legacy deprecation for Apple enrollment profiles')).toBeInTheDocument()
-    expect(screen.getByText('120')).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Sign in' })).not.toBeInTheDocument()
+    expect(screen.getAllByText('Set your name').length).toBeGreaterThan(0)
+  })
+
+  it('remembers your name in this browser and uses it for "assigned to you"', async () => {
+    localStorage.clear()
+    const fetchMock = serve((url) =>
+      url.includes('/api/dashboard/attention') ? [200, { items: [], badges: { security: 0, tenant: 0, news: 0 }, tenant_configured: false }] : url.includes('/api/dashboard') ? [200, DASHBOARD] : [404, {}],
+    )
+    const user = userEvent.setup()
+    renderApp('/settings')
+    await user.type(await screen.findByLabelText('Name'), '  Anna   Muster ')
+    await user.click(screen.getByRole('button', { name: 'Save name' }))
+    expect(await screen.findByText('Saved — this browser is “Anna Muster”.')).toBeInTheDocument()
+    expect(localStorage.getItem('mip:my-name')).toBe('Anna Muster')
+    await vi.waitFor(() =>
+      expect(fetchMock.mock.calls.some(([u]) => String(u).endsWith('/api/dashboard/attention?me=Anna%20Muster'))).toBe(true),
+    )
+    localStorage.clear()
   })
 
   it('shows vulnerability widgets and exploited CVEs on the dashboard', async () => {
-    serve((url) => (url.endsWith('/api/auth/me') ? [200, SESSION] : url.endsWith('/api/dashboard') ? [200, DASHBOARD] : [404, {}]))
+    serve((url) => (url.endsWith('/api/dashboard') ? [200, DASHBOARD] : [404, {}]))
     renderApp('/')
     const section = await screen.findByRole('region', { name: 'Vulnerabilities' })
     expect(await within(section).findByText('9 in the last 7 days')).toBeInTheDocument()
@@ -143,21 +133,8 @@ describe('App', () => {
     expect(screen.getByText('2 in CH/DE/AT')).toBeInTheDocument()
   })
 
-  it('without sign-in (AUTH_MODE=none) offers no sign-out or password change', async () => {
-    serve((url) =>
-      url.endsWith('/api/auth/me') ? [200, { ...SESSION, auth_mode: 'none' }] : url.endsWith('/api/dashboard') ? [200, DASHBOARD] : [404, {}],
-    )
-    const user = userEvent.setup()
-    renderApp('/')
-    await user.click((await screen.findAllByRole('button', { name: 'Account menu' }))[0]!)
-    expect(await screen.findByText(/access is secured by the proxy/)).toBeInTheDocument()
-    expect(screen.queryByRole('menuitem', { name: /Sign out/ })).not.toBeInTheDocument()
-    expect(screen.queryByRole('menuitem', { name: /Change password/ })).not.toBeInTheDocument()
-  })
-
-  it('lists news and toggles a bookmark with the CSRF token', async () => {
+  it('lists news and toggles a bookmark with the portal header', async () => {
     const fetchMock = serve((url, init) => {
-      if (url.endsWith('/api/auth/me')) return [200, SESSION]
       if (url.includes('/api/news/facets')) return [200, { categories: [{ key: 'intune', label: 'Intune', count: 1 }], sources: [], importance: [] }]
       if (url.includes('/api/news/11/state')) return [200, { ...ARTICLE, ...JSON.parse(String(init?.body)) }]
       if (url.includes('/api/news')) return [200, { items: [ARTICLE], total: 1, page: 1, page_size: 25 }]
@@ -170,7 +147,7 @@ describe('App', () => {
     await user.click(screen.getByRole('button', { name: 'Bookmark' }))
     expect(await screen.findByRole('button', { name: 'Remove bookmark' })).toBeInTheDocument()
     const call = fetchMock.mock.calls.find(([u]) => String(u).includes('/state'))!
-    expect((call[1]!.headers as Headers).get('X-CSRF-Token')).toBe('csrf-1')
+    expect((call[1]!.headers as Headers).get('X-Portal-Request')).toBe('1')
     expect(JSON.parse(String(call[1]!.body))).toEqual({ is_bookmarked: true })
   })
 
@@ -193,7 +170,6 @@ describe('App', () => {
       matches: [{ ...vuln.matches[0], reasons: ['deployed 10.0.26100.4652 is below the fixed build 10.0.26100.9911 (KB5132043)'] }],
     }
     const fetchMock = serve((url, init) => {
-      if (url.endsWith('/api/auth/me')) return [200, SESSION]
       if (url.includes('/api/products')) return [200, []]
       if (url.includes('/api/vulnerabilities/owners')) return [200, ['Anna']]
       if (url.endsWith('/assignment')) return [200, { cve_id: 'CVE-2026-1000', assignment: { ...JSON.parse(String(init?.body)), updated_at: '2026-12-09T08:00:00Z', updated_by: 'admin' } }]
@@ -241,7 +217,6 @@ describe('App', () => {
       last: null,
     }
     const fetchMock = serve((url, init) => {
-      if (url.endsWith('/api/auth/me')) return [200, SESSION]
       if (url.endsWith('/api/notifications') && init?.method === 'PUT') {
         const config = JSON.parse(String(init.body))
         return [200, { ...state, config, active: config.teams ? ['teams'] : [] }]

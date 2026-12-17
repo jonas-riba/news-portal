@@ -9,9 +9,8 @@ import { Button } from '@/components/ui/button'
 import { Alert, Badge, Card } from '@/components/ui/card'
 import { Input, Label } from '@/components/ui/form'
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/overlay'
-import { ApiError, api, type Confidence, isAdmin, type Product, type VersionHint, type VersionHints } from '@/lib/api'
+import { ApiError, api, type Confidence, type Product, type VersionHint, type VersionHints } from '@/lib/api'
 
-import { useAuth } from '@/lib/auth'
 import { formatDateTime } from '@/lib/utils'
 
 const lines = (s: string) =>
@@ -239,7 +238,7 @@ function ProductDialog({ product, onClose }: { product: Product | null; onClose:
 
 /** Products without deployed versions keep every match "potential" — the main source of large counts.
  *  This card lists them, biggest effect first, with a direct way to enter the versions. */
-function VersionsCard({ products, admin, onEdit }: { products: Product[]; admin: boolean; onEdit: (p: Product) => void }) {
+function VersionsCard({ products, onEdit }: { products: Product[]; onEdit: (p: Product) => void }) {
   const qc = useQueryClient()
   const keep = useMutation({
     mutationFn: (p: Product) => api<Product>(`/api/products/${p.id}`, { method: 'PATCH', json: { update_window_days: DEFAULT_WINDOW } }),
@@ -263,14 +262,9 @@ function VersionsCard({ products, admin, onEdit }: { products: Product[]; admin:
         <p className="text-sm text-muted-foreground">
           {nf.format(total)} matches are only <em>potential</em>, because these products have no deployed version. With your
           version (e.g. the Windows build from <code>winver</code>), vulnerabilities already fixed in it disappear and the rest
-          become <em>confirmed</em>. The edit dialog suggests the current fixed builds.
-          {admin && (
-            <>
-              {' '}
-              For products that update themselves (Chrome, Edge, Microsoft 365 Apps) or that you patch every month,{' '}
-              <strong>Kept current</strong> is enough: updates older than {DEFAULT_WINDOW} days count as installed.
-            </>
-          )}
+          become <em>confirmed</em>. The edit dialog suggests the current fixed builds. For products that update themselves
+          (Chrome, Edge, Microsoft 365 Apps) or that you patch every month, <strong>Kept current</strong> is enough: updates older
+          than {DEFAULT_WINDOW} days count as installed.
         </p>
         {keep.isError && <Alert>{keep.error instanceof ApiError ? keep.error.message : 'Could not save.'}</Alert>}
       </div>
@@ -281,16 +275,12 @@ function VersionsCard({ products, admin, onEdit }: { products: Product[]; admin:
             <Link to={`/security?product_id=${p.id}&confidence=potential&focus=all`} className="text-xs text-muted-foreground hover:underline">
               {nf.format(p.match_counts.potential ?? 0)} potential
             </Link>
-            {admin && (
-              <>
-                <Button size="sm" variant="outline" disabled={keep.isPending} onClick={() => keep.mutate(p)} title={`Updates installed within ${DEFAULT_WINDOW} days`}>
+            <Button size="sm" variant="outline" disabled={keep.isPending} onClick={() => keep.mutate(p)} title={`Updates installed within ${DEFAULT_WINDOW} days`}>
                   {keep.isPending && keep.variables?.id === p.id ? 'Saving…' : 'Kept current'}
                 </Button>
                 <Button size="sm" variant="outline" onClick={() => onEdit(p)}>
                   Enter versions
                 </Button>
-              </>
-            )}
           </li>
         ))}
       </ul>
@@ -302,8 +292,6 @@ const nf = new Intl.NumberFormat('de-CH')
 const DEFAULT_WINDOW = 30
 
 export function ProductsPage() {
-  const { user } = useAuth()
-  const admin = isAdmin(user)
   const qc = useQueryClient()
   const products = useQuery({ queryKey: ['products'], queryFn: () => api<Product[]>('/api/products') })
   const [editing, setEditing] = useState<Product | null | 'new'>(null)
@@ -324,15 +312,13 @@ export function ProductsPage() {
         title="Monitored Products"
         description="Your inventory. Vulnerabilities are matched against it by CPE, MSRC product name, version and alias."
         actions={
-          admin ? (
-            <Button variant="outline" size="sm" onClick={() => setEditing('new')}>
-              <Plus /> Add product
-            </Button>
-          ) : undefined
+          <Button variant="outline" size="sm" onClick={() => setEditing('new')}>
+            <Plus /> Add product
+          </Button>
         }
       />
       {products.isError && <Alert>Could not load products: {(products.error as Error).message}</Alert>}
-      {products.data && <VersionsCard products={products.data} admin={admin} onEdit={setEditing} />}
+      {products.data && <VersionsCard products={products.data} onEdit={setEditing} />}
       <div className="grid gap-3 md:grid-cols-2">
         {products.data?.map((p) => (
           <Card key={p.id} className={`grid gap-2 p-4 ${p.enabled ? '' : 'opacity-60'}`}>
@@ -353,8 +339,7 @@ export function ProductsPage() {
                 </div>
                 <div className="text-xs text-muted-foreground">{p.vendor}</div>
               </div>
-              {admin ? (
-                <>
+              <>
                   <Switch label={`Monitor ${p.name}`} checked={p.enabled} onChange={(v) => patch.mutate({ id: p.id, enabled: v })} />
                   <Button variant="ghost" size="icon" aria-label={`Edit ${p.name}`} onClick={() => setEditing(p)}>
                     <Pencil />
@@ -367,10 +352,7 @@ export function ProductsPage() {
                   >
                     <Trash2 />
                   </Button>
-                </>
-              ) : (
-                !p.enabled && <Badge variant="outline">not monitored</Badge>
-              )}
+              </>
             </div>
             <div className="flex flex-wrap items-center gap-1.5 text-xs">
               {(['confirmed', 'potential', 'unconfirmed'] as Confidence[]).map((c) =>

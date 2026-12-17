@@ -10,7 +10,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
 
-from app.api.deps import CurrentUser, DbDep
+from app.api.deps import DbDep
 from app.models import Article, Source
 from app.news.source_health import newest_items, source_health
 from app.news.sources import validate_source
@@ -83,7 +83,7 @@ def _count(db: DbDep, source_id: int) -> int:
 
 
 @router.get("", response_model=list[SourceOut])
-def list_sources(_: CurrentUser, db: DbDep) -> list[SourceOut]:
+def list_sources(db: DbDep) -> list[SourceOut]:
     counts = dict(db.execute(select(Article.source_id, func.count()).group_by(Article.source_id)).all())
     newest = newest_items(db)
     return [
@@ -92,7 +92,7 @@ def list_sources(_: CurrentUser, db: DbDep) -> list[SourceOut]:
 
 
 @router.post("", response_model=SourceOut, status_code=status.HTTP_201_CREATED)
-def create_source(body: SourceIn, _: CurrentUser, db: DbDep) -> SourceOut:
+def create_source(body: SourceIn, db: DbDep) -> SourceOut:
     try:
         validate_source(body.key, body.kind, body.url, body.default_categories, body.fetch_config, body.section)
     except ValueError as e:
@@ -108,7 +108,7 @@ def create_source(body: SourceIn, _: CurrentUser, db: DbDep) -> SourceOut:
 
 
 @router.patch("/{source_id}", response_model=SourceOut)
-def update_source(source_id: int, body: SourcePatch, _: CurrentUser, db: DbDep) -> SourceOut:
+def update_source(source_id: int, body: SourcePatch, db: DbDep) -> SourceOut:
     s = db.get(Source, source_id)
     if s is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Source not found")
@@ -131,7 +131,7 @@ def update_source(source_id: int, body: SourcePatch, _: CurrentUser, db: DbDep) 
 
 
 @router.delete("/{source_id}", status_code=status.HTTP_204_NO_CONTENT)
-def delete_source(source_id: int, _: CurrentUser, db: DbDep) -> Response:
+def delete_source(source_id: int, db: DbDep) -> Response:
     """Deletes the source and its articles. Seeded sources are not re-created later."""
     s = db.get(Source, source_id)
     if s is None:

@@ -74,13 +74,13 @@ def validate_config(cfg: dict[str, Any]) -> dict[str, Any]:
     return out
 
 
-def save_config(db: Session, cfg: dict[str, Any], user_id: int | None) -> dict[str, Any]:
+def save_config(db: Session, cfg: dict[str, Any]) -> dict[str, Any]:
     cfg = validate_config(cfg)
     row = db.get(AppSetting, CONFIG_KEY)
     if row is None:
-        db.add(AppSetting(key=CONFIG_KEY, value=cfg, updated_by=user_id))
+        db.add(AppSetting(key=CONFIG_KEY, value=cfg))
     else:
-        row.value, row.updated_by = cfg, user_id
+        row.value = cfg
     return cfg
 
 

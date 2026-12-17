@@ -50,15 +50,8 @@ export function TenantCard() {
           <>
             <div className="flex flex-wrap items-center gap-2">
               {s.configured ? <Badge variant="success">Configured</Badge> : <Badge variant="outline">Not configured</Badge>}
-              {s.entra_login && <Badge variant="default">Sign in with Microsoft on</Badge>}
               {s.tenant_id && <span className="font-mono text-xs text-muted-foreground">tenant {s.tenant_id}</span>}
             </div>
-            {s.entra_login && (
-              <p className="text-xs text-muted-foreground">
-                App roles: <code>{s.entra_roles.admin}</code> → admin, <code>{s.entra_roles.reader}</code> → read-only. Users without one of these
-                roles cannot sign in.
-              </p>
-            )}
             <ul className="grid gap-2">
               {SWITCHES.map(({ key, label, hint }) => (
                 <li key={key} className="flex items-start gap-2">

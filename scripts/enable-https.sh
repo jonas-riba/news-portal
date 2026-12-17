@@ -9,7 +9,7 @@
 # What it does:
 #   1. saves a copy of .env (.env.before-https-<time>);
 #   2. validates config/Caddyfile with Caddy itself before anything changes;
-#   3. sets COMPOSE_FILE, SITE_ADDRESS and CADDY_TLS in .env and removes COOKIE_SECURE=false;
+#   3. sets COMPOSE_FILE, SITE_ADDRESS and CADDY_TLS in .env;
 #   4. runs ./scripts/update-standalone.sh and checks that https answers;
 #   5. with "internal": copies Caddy's root certificate to ./portal-root.crt for import on the clients.
 # On a failure in steps 2–4 the previous .env is restored.
@@ -36,7 +36,6 @@ drop_env() { # remove KEY=VALUE lines (exact value) or all KEY= lines when no va
 if [ "${1:-}" = "--disable" ]; then
   cp -p .env ".env.before-http-$(date +%Y%m%d-%H%M%S)"
   drop_env COMPOSE_FILE
-  set_env COOKIE_SECURE false
   ./scripts/update-standalone.sh
   echo "enable-https: back on plain HTTP — open http://<vm-ip>:${WEB_PORT:-8000}"
   exit 0
@@ -77,7 +76,6 @@ fi
 set_env COMPOSE_FILE docker-compose.yml:docker-compose.https.yml
 set_env SITE_ADDRESS "$site"
 set_env CADDY_TLS "$tls"
-drop_env COOKIE_SECURE false
 
 if ! ./scripts/update-standalone.sh; then
   restore

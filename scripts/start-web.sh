@@ -1,6 +1,6 @@
 #!/bin/sh
 # Web container entrypoint: migrate (advisory-locked, no-op when already at head),
-# create the first admin if no user exists, then replace this shell with uvicorn
+# seed sources and products, then replace this shell with uvicorn
 # so it receives SIGTERM directly for a graceful shutdown.
 set -eu
 

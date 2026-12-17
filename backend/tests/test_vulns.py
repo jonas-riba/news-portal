@@ -19,8 +19,6 @@ from app.vulns.nvd import collect_nvd, parse_cve
 from app.vulns.store import upsert_view
 from app.vulns.versions import in_range, same_line
 
-from .conftest import login
-
 NOW = datetime(2026, 12, 7, 12, 0, tzinfo=UTC)
 
 
@@ -389,8 +387,7 @@ def test_vulnerability_api_and_product_rematch(client, db):
         db, cve="CVE-2026-1000", nvd=None, msrc=MSRC_VULN, kev={"name": "x", "date_added": utcnow().date().isoformat()}
     )
     _vuln(db)
-    csrf = login(client)
-    h = {"X-CSRF-Token": csrf}
+    h: dict[str, str] = {}
     r = client.post(
         "/api/products",
         headers=h,
@@ -434,6 +431,5 @@ def test_vulnerability_api_and_product_rematch(client, db):
 
 @pytest.mark.parametrize("bad", [["10.0.x"], ["abc"]])
 def test_product_version_validation(client, bad):
-    csrf = login(client)
-    r = client.post("/api/products", headers={"X-CSRF-Token": csrf}, json={"name": "X", "deployed_versions": bad})
+    r = client.post("/api/products", json={"name": "X", "deployed_versions": bad})
     assert r.status_code == 422 if bad == ["abc"] else r.status_code == 201

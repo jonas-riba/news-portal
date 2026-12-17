@@ -3,14 +3,16 @@ import { AlertOctagon, AlertTriangle, CheckCircle2, ChevronRight, Info } from 'l
 import { Link } from 'react-router'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { api, type Attention, type AttentionItem } from '@/lib/api'
+import { useMyName } from '@/lib/me'
 import { cn } from '@/lib/utils'
 
 /** Shared by the dashboard card and the navigation badges; refreshed every 5 minutes and after changes
  *  (the key starts with "dashboard", which mutations already invalidate). */
 export function useAttention() {
+  const me = useMyName() // for "assigned to you"
   return useQuery({
-    queryKey: ['dashboard', 'attention'],
-    queryFn: () => api<Attention>('/api/dashboard/attention'),
+    queryKey: ['dashboard', 'attention', me],
+    queryFn: () => api<Attention>(`/api/dashboard/attention${me ? `?me=${encodeURIComponent(me)}` : ''}`),
     refetchInterval: 5 * 60_000,
     staleTime: 30_000,
   })

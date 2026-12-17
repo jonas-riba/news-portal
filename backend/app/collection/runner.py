@@ -56,11 +56,11 @@ class RunAlreadyActive(Exception):
         self.run = run
 
 
-def enqueue_run(db: Session, trigger: str, user_id: int | None = None) -> CollectionRun:
+def enqueue_run(db: Session, trigger: str) -> CollectionRun:
     active = db.scalar(select(CollectionRun).where(CollectionRun.status.in_(ACTIVE)).order_by(CollectionRun.id))
     if active is not None:
         raise RunAlreadyActive(active)
-    run = CollectionRun(trigger=trigger, status="queued", requested_by=user_id)
+    run = CollectionRun(trigger=trigger, status="queued")
     db.add(run)
     db.commit()
     log.info("collection run queued", extra={"run_id": run.id, "trigger": trigger})

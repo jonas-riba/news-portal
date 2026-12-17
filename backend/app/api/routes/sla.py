@@ -5,7 +5,7 @@ from __future__ import annotations
 from fastapi import APIRouter, HTTPException, status
 from pydantic import BaseModel, Field
 
-from app.api.deps import CurrentUser, DbDep
+from app.api.deps import DbDep
 from app.vulns.sla import load_policy, save_policy
 
 router = APIRouter(prefix="/api/sla", tags=["sla"])
@@ -22,14 +22,14 @@ class Policy(BaseModel):
 
 
 @router.get("", response_model=Policy)
-def get_policy(_: CurrentUser, db: DbDep) -> Policy:
+def get_policy(db: DbDep) -> Policy:
     return Policy(**load_policy(db))
 
 
 @router.put("", response_model=Policy)
-def put_policy(body: Policy, user: CurrentUser, db: DbDep) -> Policy:
+def put_policy(body: Policy, db: DbDep) -> Policy:
     try:
-        policy = save_policy(db, body.model_dump(), user.id)
+        policy = save_policy(db, body.model_dump())
     except ValueError as e:
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, str(e)) from None
     db.commit()

@@ -41,7 +41,7 @@ def load_switches(db: Session) -> dict[str, bool]:
     return {k: bool(stored.get(k, v)) for k, v in DEFAULTS.items()}
 
 
-def save_switches(db: Session, data: dict[str, Any], user_id: int | None) -> dict[str, bool]:
+def save_switches(db: Session, data: dict[str, Any]) -> dict[str, bool]:
     cur = load_switches(db)
     for k in DEFAULTS:
         if k in data:
@@ -50,9 +50,9 @@ def save_switches(db: Session, data: dict[str, Any], user_id: int | None) -> dic
             cur[k] = data[k]
     row = db.get(AppSetting, KEY)
     if row is None:
-        db.add(AppSetting(key=KEY, value=cur, updated_by=user_id))
+        db.add(AppSetting(key=KEY, value=cur))
     else:
-        row.value, row.updated_by = cur, user_id
+        row.value = cur
     return cur
 
 

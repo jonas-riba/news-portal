@@ -8,7 +8,6 @@ from app.config import get_settings
 from app.models import (
     Product,
     Source,
-    User,
     Vulnerability,
     VulnerabilityAffected,
     VulnerabilityMatch,
@@ -21,7 +20,6 @@ from app.services.attention import attention
 from app.vulns.matching import rematch
 from app.vulns.rollouts import pending_rollout
 
-from .conftest import login
 from .test_vulns import _product, _vuln
 
 # --- kept current -----------------------------------------------------------------------------------
@@ -75,7 +73,7 @@ def test_products_api_sets_the_window_and_rematches(client, db):
     p = _product(db, cpe_patterns=["cpe:2.3:a:google:chrome"])
     rematch(db)
     db.commit()
-    h = {"X-CSRF-Token": login(client)}
+    h: dict[str, str] = {}
     assert client.get("/api/products").json()[0]["match_counts"] == {"potential": 1}
     r = client.patch(f"/api/products/{p.id}", headers=h, json={"update_window_days": 30})
     assert r.status_code == 200 and r.json()["update_window_days"] == 30
@@ -117,7 +115,7 @@ def _status(db, v):
 
 def test_rollout_marks_cves_patched_when_all_products_are_done(client, db):
     win, office, a, b = _release(db)
-    h = {"X-CSRF-Token": login(client)}
+    h: dict[str, str] = {}
     url = "/api/patch-tuesday/2026-Dec/rollouts"
 
     r = client.put(f"{url}/{win.id}", headers=h, json={"done": True})
@@ -127,7 +125,7 @@ def test_rollout_marks_cves_patched_when_all_products_are_done(client, db):
     detail = client.get("/api/patch-tuesday/2026-Dec").json()
     assert detail["checklist"] == {"products": 2, "rolled_out": 1}
     row = next(p for p in detail["products"] if p["product_id"] == win.id)
-    assert row["rollout"]["done_by"] == "admin"
+    assert row["rollout"]["done_at"]
     assert next(p for p in detail["products"] if p["product_id"] == office.id)["rollout"] is None
     listed = next(x for x in client.get("/api/patch-tuesday").json() if x["release"] == "2026-Dec")
     assert (listed["products"], listed["rolled_out"]) == (2, 1)
@@ -150,7 +148,7 @@ def test_rollout_keeps_handled_decisions(client, db):
     win, _, a, _ = _release(db)
     db.add(VulnerabilityTriage(vulnerability_id=a.id, status="not_affected", note="no such feature"))
     db.commit()
-    h = {"X-CSRF-Token": login(client)}
+    h: dict[str, str] = {}
     assert client.put(f"/api/patch-tuesday/2026-Dec/rollouts/{win.id}", headers=h, json={"done": True}).json() == {
         "release": "2026-Dec",
         "product_id": win.id,
@@ -162,7 +160,6 @@ def test_rollout_keeps_handled_decisions(client, db):
 
 def test_rollout_reminder(client, db):
     settings = get_settings()
-    admin = db.scalar(select(User).where(User.username == "admin"))
     assert pending_rollout(db) is None
     win, office, _, _ = _release(db, days_ago=3)
     assert pending_rollout(db) is None  # not yet a week old
@@ -172,13 +169,11 @@ def test_rollout_reminder(client, db):
         "missing": 2,
         "released_at": pending_rollout(db, utcnow() + timedelta(days=5))["released_at"],
     }
-    item = next(
-        i for i in attention(db, settings, admin.id, utcnow() + timedelta(days=5))["items"] if i["key"] == "rollout"
-    )
+    item = next(i for i in attention(db, settings, now=utcnow() + timedelta(days=5))["items"] if i["key"] == "rollout")
     assert item["level"] == "warning" and item["href"] == "/patch-tuesday?release=2026-Dec"
     assert "2 of 2 products" in item["title"]
 
-    h = {"X-CSRF-Token": login(client)}
+    h: dict[str, str] = {}
     for p in (win, office):
         client.put(f"/api/patch-tuesday/2026-Dec/rollouts/{p.id}", headers=h, json={"done": True})
     assert pending_rollout(db, utcnow() + timedelta(days=5)) is None
@@ -199,7 +194,7 @@ def test_rollout_reminder_checks_both_spellings_of_a_month(db):
     from app.vulns.rollouts import set_rollout
 
     for pid in {m.product_id for m in db.scalars(select(VulnerabilityMatch)).all()}:
-        set_rollout(db, "Dec-2026", pid, True, "", None)
+        set_rollout(db, "Dec-2026", pid, True, "")
     db.commit()
     assert pending_rollout(db)["release"] == "2026-Dec"
 
@@ -248,12 +243,9 @@ def test_broken_sources_in_attention_api_and_digest(client, db):
     _src(db, "fine", last_success_at=now)
     assert [s.key for s in problem_sources(db)["broken"]] == ["gone"]
 
-    admin = db.scalar(select(User).where(User.username == "admin"))
-    items = {i["key"]: i for i in attention(db, get_settings(), admin.id)["items"]}
+    items = {i["key"]: i for i in attention(db, get_settings())["items"]}
     assert items["sources-broken"]["count"] == 1 and "Gone" in items["sources-broken"]["detail"]
     assert items["sources"]["count"] == 1  # the temporary one only
-
-    login(client)
     health = {s["key"]: s["health"] for s in client.get("/api/sources").json()}
     assert health["gone"]["state"] == "broken" and health["hiccup"]["state"] == "failing"
     assert health["fine"]["state"] == "ok"

@@ -8,7 +8,7 @@ from fastapi import APIRouter
 from fastapi.responses import JSONResponse
 from sqlalchemy import func, select, text
 
-from app.api.deps import CurrentUser, DbDep, SettingsDep
+from app.api.deps import DbDep, SettingsDep
 from app.models import CollectionRun
 from app.models.base import utcnow
 from app.services.attention import stale_run_hours
@@ -72,5 +72,5 @@ def collection_health(db: DbDep, settings: SettingsDep) -> JSONResponse:
 
 
 @router.get("/api/system/status")
-def status(_: CurrentUser, db: DbDep, settings: SettingsDep) -> dict[str, object]:
+def status(db: DbDep, settings: SettingsDep) -> dict[str, object]:
     return system_status(db, settings)

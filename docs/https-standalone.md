@@ -1,11 +1,11 @@
 # HTTPS on the standalone VM (Caddy)
 
-Without HTTPS, the session cookie and your password cross the network unencrypted. On the standalone
+Without HTTPS, everything the portal shows and every change you make cross the network unencrypted. On the standalone
 VM, `docker-compose.https.yml` puts [Caddy](https://caddyserver.com) in front of the portal:
 
 - Caddy listens on 443 (and 80, which only redirects to https); the portal's port 8000 is no longer
   published.
-- `COOKIE_SECURE=true` is set automatically, and the portal sends HSTS.
+- The portal sends HSTS on HTTPS requests.
 - Certificates are renewed automatically.
 
 ## 1. Choose the certificate type
@@ -42,7 +42,7 @@ COMPOSE_FILE=docker-compose.yml:docker-compose.https.yml
 SITE_ADDRESS=192.168.1.50          # or portal.lan — exactly what you type in the browser
 CADDY_TLS=internal
 ```
-Remove a `COOKIE_SECURE=false` line if there is one. Then:
+Then:
 
 ```bash
 ./scripts/update-standalone.sh     # prints "update: using docker-compose.yml:docker-compose.https.yml"
@@ -77,7 +77,7 @@ creates a new root, which then has to be imported again.
 
 ## 4. Check
 
-- `https://192.168.1.50` shows the login page with a valid lock symbol.
+- `https://192.168.1.50` shows the dashboard with a valid lock symbol.
 - `http://192.168.1.50` redirects to https.
 - `http://192.168.1.50:8000` no longer answers.
 
@@ -90,6 +90,6 @@ container is removed (`--remove-orphans`).
 ## Notes
 
 - The Caddyfile is `config/Caddyfile`; it proxies everything to `web:8000`. Caddy passes the original
-  `Host` header and sets `X-Forwarded-For` / `X-Forwarded-Proto`, which the portal's login origin check and
+  `Host` header and sets `X-Forwarded-For` / `X-Forwarded-Proto`, which the portal's cross-site check and
   uvicorn's proxy-header handling use.
 - Coolify does all of this itself (Traefik + Let's Encrypt). Do not use this overlay with Coolify.

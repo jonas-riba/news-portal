@@ -5,8 +5,7 @@ from datetime import UTC, date, datetime, timedelta
 from sqlalchemy import select, update
 
 from app.config import get_settings
-from app.core.security import hash_password
-from app.models import Incident, MetricSnapshot, Source, TenantItem, User, VulnerabilityMatch
+from app.models import Incident, MetricSnapshot, Source, TenantItem, VulnerabilityMatch
 from app.models.base import utcnow
 from app.notify import channels, service, weekly
 from app.services.trends import take_snapshot, trends, week_start
@@ -14,7 +13,6 @@ from app.services.weekly_report import build_report
 from app.vulns.matching import rematch
 from app.vulns.triage import set_triage
 
-from .conftest import login
 from .test_vulns import _product, _vuln
 
 TZ = "Europe/Zurich"
@@ -66,7 +64,7 @@ def test_snapshot_is_one_row_per_day_and_last_run_wins(db):
 def test_trends_weekly_flows_and_daily_series(db):
     _vuln(db, cve="CVE-2026-2001")  # two CVEs matched in the same week must count as two
     v = _matched(db, days_ago=2)
-    set_triage(db, v, "patched", "KB deployed", None)
+    set_triage(db, v, "patched", "KB deployed")
     db.commit()
     _incident(db, 1, 1, "CH")
     _incident(db, 2, 1, "US")
@@ -107,7 +105,7 @@ def test_weekly_report_counts_and_highlights(db, settings):
 
 
 def test_weekly_summary_is_sent_once_per_week_on_the_configured_day(db, monkeypatch):
-    service.save_config(db, {**service.DEFAULTS, "teams": True, "weekly": True, "weekly_day": 2}, None)
+    service.save_config(db, {**service.DEFAULTS, "teams": True, "weekly": True, "weekly_day": 2})
     db.commit()
     sent = []
     monkeypatch.setattr(channels, "send_teams", lambda s, payload: sent.append(payload))
@@ -131,7 +129,6 @@ def test_weekly_config_validation(db):
 
 
 def test_trends_and_report_endpoints(client):
-    login(client)
     assert client.get("/api/trends?days=90").json()["days"] == 90
     assert client.get("/api/trends?days=7").json()["days"] == 7
     assert client.get("/api/trends?days=0").status_code == 422
@@ -146,11 +143,8 @@ def test_trends_and_report_endpoints(client):
     assert r["from"] == "2026-11-30" and r["to"] == "2026-12-06" and r["current"] is False
 
 
-def test_saved_views_are_per_user_and_viewers_may_use_them(client, db):
-    db.add(User(username="reader", password_hash=hash_password("reader password 1"), role="viewer", is_active=True))
-    db.commit()
-    csrf = login(client)
-    h = {"X-CSRF-Token": csrf}
+def test_saved_views(client):
+    h: dict[str, str] = {}
     r = client.post(
         "/api/saved-views", headers=h, json={"page": "security", "name": "Exploited", "query": "?exploited=true&page=3"}
     )
@@ -165,20 +159,14 @@ def test_saved_views_are_per_user_and_viewers_may_use_them(client, db):
         == 422
     )
     assert client.post("/api/saved-views", headers=h, json={"page": "admin", "name": "x"}).status_code == 422
-    client.post("/api/auth/logout", headers=h)
-
-    csrf = login(client, "reader", "reader password 1")
-    h = {"X-CSRF-Token": csrf}
-    assert client.get("/api/saved-views?page=security").json() == []  # not the admin's
-    assert client.delete(f"/api/saved-views/{r.json()['id']}", headers=h).status_code == 404
-    mine = client.post(
+    other = client.post(
         "/api/saved-views", headers=h, json={"page": "news", "name": "Intune", "query": "category=intune"}
     )
-    assert mine.status_code == 201
-    assert [v["name"] for v in client.get("/api/saved-views").json()] == ["Intune"]
-    assert client.delete(f"/api/saved-views/{mine.json()['id']}", headers=h).status_code == 204
-    # viewers still cannot send the weekly summary
-    assert client.post("/api/notifications/weekly", headers=h).status_code == 403
+    assert other.status_code == 201
+    assert [v["name"] for v in client.get("/api/saved-views?page=news").json()] == ["Intune"]
+    assert len(client.get("/api/saved-views").json()) == 2
+    assert client.delete(f"/api/saved-views/{other.json()['id']}", headers=h).status_code == 204
+    assert client.delete(f"/api/saved-views/{other.json()['id']}", headers=h).status_code == 404
 
 
 # --- optional AI summaries ---------------------------------------------------------------------------
@@ -241,7 +229,7 @@ def test_ai_summaries_only_when_configured_and_switched_on(db, settings):
     assert ai_summary.enabled(db, settings) is False  # default off
     keyed = settings.model_copy(update={"anthropic_api_key": "sk-test"})
     assert ai_summary.enabled(db, keyed) is False  # key alone is not enough
-    ai_summary.save_switch(db, {"news_summaries": True}, None)
+    ai_summary.save_switch(db, {"news_summaries": True})
     db.commit()
     assert ai_summary.enabled(db, keyed) is True and ai_summary.enabled(db, settings) is False
 
@@ -291,10 +279,9 @@ def test_ai_summary_outage_fails_the_step_but_keeps_done_work(db, settings):
 
 
 def test_ai_settings_endpoint(client):
-    csrf = login(client)
     r = client.get("/api/ai").json()
     assert r["configured"] is False and r["news_summaries"] is False and r["model"]
-    r = client.put("/api/ai", headers={"X-CSRF-Token": csrf}, json={"news_summaries": True}).json()
+    r = client.put("/api/ai", json={"news_summaries": True}).json()
     assert r["news_summaries"] is True
 
 
@@ -359,7 +346,6 @@ def test_tenant_items_filter_by_time_frame(client, db):
             )
         )
     db.commit()
-    login(client)
     r = client.get("/api/tenant/items", params={"kind": "issue", "date_from": "2026-11-20", "date_to": "2026-12-01"})
     assert [i["external_id"] for i in r.json()["items"]] == ["EX1"]
     r = client.get("/api/tenant/items", params={"kind": "issue", "date_from": "2026-11-20"})

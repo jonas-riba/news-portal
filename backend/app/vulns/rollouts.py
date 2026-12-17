@@ -51,7 +51,7 @@ def rollouts(db: Session, release: str) -> dict[int, PatchRollout]:
     return {r.product_id: r for r in db.scalars(select(PatchRollout).where(PatchRollout.release == release)).all()}
 
 
-def set_rollout(db: Session, release: str, product_id: int, done: bool, note: str, user_id: int | None) -> int:
+def set_rollout(db: Session, release: str, product_id: int, done: bool, note: str) -> int:
     """Tick or untick one product. Returns how many CVEs were marked patched by this change."""
     row = db.scalar(select(PatchRollout).where(PatchRollout.release == release, PatchRollout.product_id == product_id))
     if not done:
@@ -62,7 +62,7 @@ def set_rollout(db: Session, release: str, product_id: int, done: bool, note: st
     if row is None:
         row = PatchRollout(release=release, product_id=product_id)
         db.add(row)
-    row.done_at, row.done_by, row.note = utcnow(), user_id, note.strip()[:300]
+    row.done_at, row.note = utcnow(), note.strip()[:300]
     db.flush()
 
     per_product = release_products(db, release)
@@ -86,7 +86,7 @@ def set_rollout(db: Session, release: str, product_id: int, done: bool, note: st
     for v in db.scalars(select(Vulnerability).where(Vulnerability.id.in_(ready))).all():
         if status.get(v.id, "open") in HANDLED:
             continue
-        set_triage(db, v, "patched", f"Patch Tuesday {release}: update rolled out", user_id)
+        set_triage(db, v, "patched", f"Patch Tuesday {release}: update rolled out")
         patched += 1
     db.flush()
     return patched

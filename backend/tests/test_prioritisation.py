@@ -18,7 +18,7 @@ from app.vulns.sla import due_label, save_policy
 from app.vulns.store import upsert_view
 from app.vulns.triage import set_triage
 
-from .conftest import login
+from .conftest import NO_PORTAL_HEADER
 from .test_vulns import MSRC_VULN, _product, _vuln
 
 EPSS_CSV = (
@@ -73,7 +73,6 @@ def _matched(db, days_ago: int, **kw):
 
 def test_due_dates_overdue_filter_dashboard_and_triage(client, db):
     _matched(db, days_ago=40)  # high (CVSS 8.8) → 30 days → overdue by ~10 days
-    login(client)
     items = client.get("/api/vulnerabilities", params={"due": "overdue"}).json()
     assert items["total"] == 1
     due = items["items"][0]["due_date"]
@@ -84,7 +83,7 @@ def test_due_dates_overdue_filter_dashboard_and_triage(client, db):
     assert vu["overdue"] == 1 and vu["due_7d"] == 0
 
     v = db.scalar(select(Vulnerability))
-    set_triage(db, v, "patched", "", None)
+    set_triage(db, v, "patched", "")
     db.commit()
     assert client.get("/api/vulnerabilities", params={"due": "overdue"}).json()["total"] == 0
     assert client.get("/api/dashboard").json()["vulnerabilities"]["overdue"] == 0
@@ -94,7 +93,7 @@ def test_due_dates_overdue_filter_dashboard_and_triage(client, db):
 
 def test_due_soon_and_policy_api(client, db):
     _matched(db, days_ago=25)  # high → due in ~5 days
-    h = {"X-CSRF-Token": login(client)}
+    h: dict[str, str] = {}
     vu = client.get("/api/dashboard").json()["vulnerabilities"]
     assert vu["overdue"] == 0 and vu["due_7d"] == 1
     assert client.get("/api/vulnerabilities", params={"due": "week"}).json()["total"] == 1
@@ -105,7 +104,7 @@ def test_due_soon_and_policy_api(client, db):
     assert r.status_code == 200
     assert client.get("/api/dashboard").json()["vulnerabilities"]["overdue"] == 1
     assert client.put("/api/sla", headers=h, json={**policy, "high": 0}).status_code == 422
-    assert client.put("/api/sla", json={**policy, "high": 20}).status_code == 403  # CSRF
+    assert client.put("/api/sla", json={**policy, "high": 20}, headers=NO_PORTAL_HEADER).status_code == 403
     client.put("/api/sla", headers=h, json={**policy, "enabled": False})
     vu = client.get("/api/dashboard").json()["vulnerabilities"]
     assert vu["overdue"] is None
@@ -115,9 +114,8 @@ def test_due_soon_and_policy_api(client, db):
 def test_cisa_due_date_applies_when_earlier(client, db):
     kev = {"name": "Chrome UAF", "date_added": "2026-11-01", "due_date": "2026-11-22"}
     _matched(db, days_ago=1, kev=kev)  # exploited → 7 days from yesterday, but CISA date is earlier
-    login(client)
     assert client.get("/api/vulnerabilities").json()["items"][0]["due_date"] == "2026-11-22"
-    save_policy(db, {"use_kev_due_date": False}, None)
+    save_policy(db, {"use_kev_due_date": False})
     db.commit()
     assert client.get("/api/vulnerabilities").json()["items"][0]["due_date"] > "2026-11-22"
 
@@ -145,7 +143,6 @@ def test_patch_tuesday_release_view(client, db):
     _product(db, name="Windows 11", vendor="Microsoft", msrc_product_patterns=["Windows 11 Version 24H2*"])
     rematch(db)
     db.commit()
-    login(client)
     releases = client.get("/api/patch-tuesday").json()
     assert releases[0]["release"] == "2026-Nov" and releases[0]["relevant"] == 1 and releases[0]["exploited"] == 1
     r = client.get("/api/patch-tuesday/2026-Nov").json()
@@ -175,7 +172,6 @@ def test_version_hints_from_msrc_and_nvd(client, db):
     _vuln(db)  # NVD Chrome < 131.0.6778.108
     win = _product(db, name="Windows 11", vendor="Microsoft", msrc_product_patterns=["Windows 11 Version 24H2*"])
     chrome = _product(db, cpe_patterns=["cpe:2.3:a:google:chrome"], deployed_versions=["131.0.6778.86"])
-    login(client)
     h = client.get(f"/api/products/{win.id}/version-hints").json()
     assert h["msrc"][0]["latest_fixed"] == "10.0.26100.9911" and h["msrc"][0]["line"] == "10.0.26100"
     assert h["msrc"][0]["kb_articles"] == ["KB5132043"] and h["msrc"][0]["release"] == "2026-Nov"

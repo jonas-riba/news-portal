@@ -16,10 +16,6 @@
 #
 # The web container is NOT published directly; only Caddy is reachable from the network.
 services:
-  web:
-    environment:
-      COOKIE_SECURE: "true"
-
   caddy:
     image: caddy:2-alpine
     restart: unless-stopped

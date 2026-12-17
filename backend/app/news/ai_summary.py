@@ -48,7 +48,7 @@ def load_switch(db: Session) -> dict[str, Any]:
     return {k: bool(stored.get(k, v)) for k, v in DEFAULTS.items()}
 
 
-def save_switch(db: Session, data: dict[str, Any], user_id: int | None) -> dict[str, Any]:
+def save_switch(db: Session, data: dict[str, Any]) -> dict[str, Any]:
     cur = load_switch(db)
     if "news_summaries" in data:
         if not isinstance(data["news_summaries"], bool):
@@ -56,9 +56,9 @@ def save_switch(db: Session, data: dict[str, Any], user_id: int | None) -> dict[
         cur["news_summaries"] = data["news_summaries"]
     row = db.get(AppSetting, KEY)
     if row is None:
-        db.add(AppSetting(key=KEY, value=cur, updated_by=user_id))
+        db.add(AppSetting(key=KEY, value=cur))
     else:
-        row.value, row.updated_by = cur, user_id
+        row.value = cur
     return cur
 
 

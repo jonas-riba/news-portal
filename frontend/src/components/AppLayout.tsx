@@ -5,10 +5,8 @@ import {
   Crosshair,
   FileText,
   History,
-  KeyRound,
   LayoutDashboard,
   LineChart,
-  LogOut,
   Menu,
   Newspaper,
   Rss,
@@ -22,18 +20,9 @@ import {
 import { type ReactNode, useEffect, useState } from 'react'
 import { NavLink, useLocation } from 'react-router'
 import { Button } from '@/components/ui/button'
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuLabel,
-  DropdownMenuSeparator,
-  DropdownMenuTrigger,
-} from '@/components/ui/overlay'
-import { useAuth } from '@/lib/auth'
+import { useMyName } from '@/lib/me'
 import { cn } from '@/lib/utils'
 import { useAttention } from './Attention'
-import { ChangePasswordDialog } from './ChangePasswordDialog'
 import { SearchPalette } from './SearchPalette'
 import { ThemeSwitch } from './ThemeSwitch'
 
@@ -158,47 +147,17 @@ function Brand() {
   )
 }
 
-function AccountMenu() {
-  const { user, logout, openAccess } = useAuth()
-  const [pwOpen, setPwOpen] = useState(false)
+/** The owner name this browser uses ("Me", "My items") — there are no accounts. */
+function YourName() {
+  const name = useMyName()
   return (
-    <>
-      <DropdownMenu>
-        <DropdownMenuTrigger asChild>
-          <Button variant="ghost" size="sm" className="w-full justify-start" aria-label="Account menu">
-            <UserRound /> <span className="truncate">{user?.display_name || user?.username}</span>
-          </Button>
-        </DropdownMenuTrigger>
-        <DropdownMenuContent align="start">
-          <DropdownMenuLabel>
-            {openAccess ? 'Working as' : 'Signed in as'} {user?.display_name || user?.username}
-            <div className="text-xs font-normal text-muted-foreground">
-              {user?.role === 'admin' ? 'Administrator' : 'Reader (read-only)'}
-              {user?.auth_provider === 'entra' && ' · Microsoft account'}
-            </div>
-            {openAccess && (
-              <div className="mt-1 max-w-56 text-xs font-normal text-muted-foreground">
-                No sign-in: access is secured by the proxy in front of the portal.
-              </div>
-            )}
-          </DropdownMenuLabel>
-          {!openAccess && (
-            <>
-              <DropdownMenuSeparator />
-              {user?.auth_provider !== 'entra' && (
-                <DropdownMenuItem onSelect={() => setPwOpen(true)}>
-                  <KeyRound /> Change password
-                </DropdownMenuItem>
-              )}
-              <DropdownMenuItem onSelect={() => void logout()}>
-                <LogOut /> Sign out
-              </DropdownMenuItem>
-            </>
-          )}
-        </DropdownMenuContent>
-      </DropdownMenu>
-      <ChangePasswordDialog open={pwOpen} onOpenChange={setPwOpen} />
-    </>
+    <NavLink
+      to="/settings#your-name"
+      className="flex items-center gap-2 rounded-md px-3 py-1.5 text-sm text-muted-foreground hover:bg-accent hover:text-foreground"
+      title="The name this browser uses for “Me” and “My items” — change it in Settings"
+    >
+      <UserRound className="size-4" /> <span className="truncate">{name || 'Set your name'}</span>
+    </NavLink>
   )
 }
 
@@ -237,7 +196,7 @@ export function AppLayout({ children }: { children: ReactNode }) {
         </div>
         <div className="grid gap-2 px-3">
           <ThemeSwitch />
-          <AccountMenu />
+          <YourName />
         </div>
       </aside>
 
@@ -266,7 +225,7 @@ export function AppLayout({ children }: { children: ReactNode }) {
             </div>
             <div className="grid gap-2 px-3">
               <ThemeSwitch />
-              <AccountMenu />
+              <YourName />
             </div>
           </div>
         </div>

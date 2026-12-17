@@ -8,7 +8,7 @@ from typing import Any
 from fastapi import APIRouter, Query
 from sqlalchemy import Text, cast, exists, func, or_, select
 
-from app.api.deps import CurrentUser, DbDep
+from app.api.deps import DbDep
 from app.models import Article, Incident, Product, Source, TenantItem, Vulnerability, VulnerabilityMatch
 
 router = APIRouter(prefix="/api/search", tags=["search"])
@@ -24,7 +24,7 @@ def _like(term: str) -> str:
 
 
 @router.get("")
-def search(_: CurrentUser, db: DbDep, q: str = Query(min_length=2, max_length=100)) -> dict[str, Any]:
+def search(db: DbDep, q: str = Query(min_length=2, max_length=100)) -> dict[str, Any]:
     term = q.strip()
     like = _like(term)
     relevant = exists().where(

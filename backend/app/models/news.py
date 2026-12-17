@@ -84,10 +84,11 @@ class Article(Base):
     )
 
 
-class ArticleUserState(Base):
-    __tablename__ = "article_user_state"
+class ArticleState(Base):
+    """Read and bookmark state of an article (one shared state: the portal has no user accounts)."""
 
-    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), primary_key=True)
+    __tablename__ = "article_state"
+
     article_id: Mapped[int] = mapped_column(ForeignKey("articles.id", ondelete="CASCADE"), primary_key=True)
     is_read: Mapped[bool] = mapped_column(Boolean, default=False, server_default=text("false"))
     read_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))

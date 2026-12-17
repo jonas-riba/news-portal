@@ -52,7 +52,7 @@ Redis/Celery would add a service and failure mode without benefit at this scale 
 The requirement asks for exactly three services *and* migrations that are separate from normal application start-up and run once per deployment. Design:
 
 - Migrations are never run by the FastAPI app itself (no `create_all`, nothing in the app lifespan).
-- The web container's start script runs `python -m app.cli prestart` (Alembic `upgrade head` under a PostgreSQL advisory lock, then the admin bootstrap) **before** `exec`-ing the web server. On a deployment this happens once; on a plain restart it is a no-op because the schema is already at `head`. The lock makes concurrent invocations safe.
+- The web container's start script runs `python -m app.cli prestart` (Alembic `upgrade head` under a PostgreSQL advisory lock, then seeding sources and products) **before** `exec`-ing the web server. On a deployment this happens once; on a plain restart it is a no-op because the schema is already at `head`. The lock makes concurrent invocations safe.
 - If the migration fails, the web container exits, stays unhealthy, and Coolify reports a failed deployment instead of running new code against an old schema.
 - The worker `depends_on` web being **healthy**, so it starts only after migrations finished.
 
@@ -61,23 +61,20 @@ The requirement asks for exactly three services *and* migrations that are separa
 **Migration rules** (because Coolify recreates containers, there is a short window where old code runs against the new schema): additive changes first (new nullable columns/tables), backfill, switch code, remove old columns in a later release ("expand → contract"). Every migration must have a working `downgrade`; the test suite runs upgrade → downgrade → upgrade.
 
 ### D4 — Synchronous SQLAlchemy 2.0 + psycopg 3
-FastAPI runs sync endpoints in a thread pool; the workload (an admin UI with one or few users, a batch worker) does not need async. Sync code is simpler to test and lets the worker and web share all data-access code. Driver: `psycopg` 3 (binary wheels).
+FastAPI runs sync endpoints in a thread pool; the workload (a team UI with few users, a batch worker) does not need async. Sync code is simpler to test and lets the worker and web share all data-access code. Driver: `psycopg` 3 (binary wheels).
 
-### D5 — Authentication: server-side sessions + CSRF double submit
-- Passwords hashed with **Argon2id** (`argon2-cffi`); rehash on login when parameters change.
-- Login creates a random 256-bit session token. The cookie (`mip_session`) contains the token; the database stores only an HMAC-SHA256 of it (keyed with `APP_SECRET_KEY`), so a database leak does not yield usable sessions.
-- Cookie flags: `HttpOnly`, `Secure` (default on; can be disabled only for local HTTP development), `SameSite=Lax`, `Path=/`. Sliding idle timeout + absolute lifetime.
-- **CSRF**: every session has its own CSRF token, delivered to the SPA via `GET /api/auth/me` and the login response, and required as `X-CSRF-Token` on all state-changing requests. Comparison is constant-time. Login itself is protected by `SameSite`, a JSON-only body (forces a CORS pre-flight cross-origin) and an `Origin` check.
-- **Brute-force protection**: failed logins are recorded; too many failures per username or per client IP within a window return HTTP 429.
-- Unknown usernames still run a password verification against a dummy hash (no user enumeration through timing).
-- Users have a `role` column (`admin` today) so more users and roles can be added later without schema redesign; per-user article state is kept in a separate table for the same reason.
-- First administrator: created from `ADMIN_USERNAME` / `ADMIN_INITIAL_PASSWORD` **only if no user exists yet**; never overwritten afterwards. Password changes happen in the UI or via `python -m app.cli reset-password`.
+### D5 — No sign-in: access control in front, cross-site guard inside
+- The portal has **no user accounts, sessions or roles** (removed in migration `2f6b8e4c1d93`). Who may use it is decided by the proxy in front of it — NetBird, a VPN or an authenticating reverse proxy — and by binding the web port (`WEB_BIND`) so it cannot be reached past that proxy ([no-sign-in.md](no-sign-in.md)).
+- Read marks, bookmarks (`article_state`) and saved views are shared. "Changed by" columns were dropped; the CVE history still records what changed when.
+- "Your name" is a per-browser value (localStorage) used for *Me* / *My items* / *assigned to you*; it is sent as a query parameter (`?me=`, `owner=`) and never stored server-side.
+- **Cross-site guard** (`app/api/deps.py`, `CrossSiteGuard` middleware): every unsafe request to `/api/` must carry `X-Portal-Request: 1` (a custom header forces a CORS pre-flight, which the portal never answers, and HTML forms cannot set headers), `Sec-Fetch-Site` — when the browser sends it — must be `same-origin` or `none`, and an `Origin` must match the host. Stateless: no cookie, token or secret.
+- HSTS is sent only on HTTPS requests.
 
 ### D6 — Behind Coolify's proxy
 Coolify terminates TLS. Uvicorn runs with `--proxy-headers` and trusts forwarded headers, so the app sees the real scheme and client IP. Only the Coolify proxy can reach `web` (no published host port), which is what makes trusting forwarded headers acceptable. No reverse proxy is shipped in the stack.
 
 ### D7 — Frontend served by the backend
-The React app is built at image build time and served by FastAPI as static files with an SPA fallback (`/api/*` is never shadowed). One origin means no CORS configuration, and session cookies work without cross-site settings. Development uses the Vite dev server with a proxy to the API.
+The React app is built at image build time and served by FastAPI as static files with an SPA fallback (`/api/*` is never shadowed). One origin means no CORS configuration. Development uses the Vite dev server with a proxy to the API.
 
 UI components follow the **shadcn/ui** approach (Radix UI primitives + Tailwind CSS, components owned in `frontend/src/components/ui`): accessible, themable, no runtime CSS-in-JS, and no lock-in to a heavy component framework.
 
@@ -175,7 +172,7 @@ but offers no feed or public API (client-rendered app); it is not scraped.
   than the same limit so they are not collected again. Run history older than 400 days is always
   removed. Vulnerability data is never pruned.
 
-### D17 — Microsoft 365 tenant and Entra ID sign-in (M13)
+### D17 — Microsoft 365 tenant (M13)
 - **One app registration, client credentials** (`app/integrations/microsoft.py`): tokens per scope
   (Graph, Defender) cached in memory until shortly before expiry; `@odata.nextLink` is followed only on the
   same host; a 403 names the missing permission. Everything is optional and read-only; without
@@ -191,12 +188,6 @@ but offers no feed or public API (client-rendered app); it is not scraped.
 - **Defender exposure** (`device_exposure`, one row per CVE: device count, product names, fixing KBs — no
   device names) is replaced on every sync. A CVE Defender reports for a product that matches one of the
   inventory's names upgrades the match to *confirmed*; unknown CVEs are enriched from NVD (max. 40 per run).
-- **Sign in with Microsoft** (`app/services/entra.py`): authorization code flow with PKCE, nonce and an
-  HMAC-signed short-lived flow cookie; the ID token is verified (RS256 via the tenant's JWKS, issuer,
-  audience, `tid`). App roles map to `admin` / `viewer`; users are keyed by the Entra object id and get
-  the normal portal session. Viewers are read-only, enforced in `get_current_session` for every
-  non-GET request outside auth, news read-state/bookmarks and saved views. The local admin remains as
-  break-glass access.
 
 ### D18 — Trends, weekly report, saved views and AI summaries (M14)
 - **Daily snapshots** (`metric_snapshots`, one row per local day, JSONB values) are taken at the end of
@@ -208,8 +199,8 @@ but offers no feed or public API (client-rendered app); it is not scraped.
 - **Weekly report** (`app/services/weekly_report.py`) is one data structure used three ways: the
   printable `/report` page (browser print → PDF), the scheduled weekly email/Teams summary (chosen
   weekday, sent once per ISO week from the run that follows), and "Send summary now".
-- **Saved views** are per user (`saved_views`, unique per user/page/name) and store only the URL query
-  of a list page; readers may manage their own views.
+- **Saved views** are shared (`saved_views`, unique per page/name) and store only the URL query
+  of a list page.
 - **AI summaries** (`app/news/ai_summary.py`) are optional and off by default: only public article text
   of important news is sent to the Claude API; results are labelled in the UI
   ([ai-summaries.md](ai-summaries.md)). Each article is attempted once; failures are isolated to the
@@ -232,7 +223,7 @@ but offers no feed or public API (client-rendered app); it is not scraped.
   - Computed live from the same predicates as the lists it links to. Nothing is stored.
   - Each item carries a level (critical / warning / info) and a deep link into a filtered list.
   - The navigation badges come from the same response, so the counts always agree.
-  - The "unread important news" entry is per user.
+  - The "unread important news" entry uses the shared read state.
 - **Search** (`GET /api/search?q=`):
   - Plain `ILIKE` over titles and identifiers (LIKE wildcards escaped), at most six results per group.
   - An exact CVE id or a KB number is matched first.
@@ -256,8 +247,8 @@ but offers no feed or public API (client-rendered app); it is not scraped.
   Security page; a search or any filter switches to all matches. The lasting fix is entering versions,
   so the Products page and the attention list point to the products that cause most potential matches.
 - **Owner and ticket** live in `vulnerability_assignments`, not in `vulnerability_triage`, because "open"
-  deletes the triage row. The owner is free text: without Entra there are no other user accounts to pick
-  from. *My items* matches the user name or display name, case-insensitively. Changes go to the CVE
+  deletes the triage row. The owner is free text: there are no user accounts to pick
+  from. *My items* matches the name set in the browser, case-insensitively. Changes go to the CVE
   history (source `assignment`).
 - **Duplicate cyberattacks** (`app/incidents/dedupe.py`): every source keeps its row (D12).
   `duplicate_of_id` links the other reports to the best one (verified > reported > claimed >
@@ -269,7 +260,7 @@ but offers no feed or public API (client-rendered app); it is not scraped.
 - **Outside check**: `GET /api/health/collection` (public, operational state only, 503 on a problem)
   and `scripts/healthcheck.sh` (cron on the VM or another machine; Teams/email via curl; alert on
   start, daily reminder, recovery).
-- **Code splitting**: every page except the Dashboard and Login loads on demand (`React.lazy`).
+- **Code splitting**: every page except the Dashboard loads on demand (`React.lazy`).
 - The Tenant menu item and the *On my devices* filter are hidden while no tenant is configured.
 
 ### D22 — Kept current, rollout checklist, source health
@@ -296,26 +287,22 @@ backend/app/
   db.py                engine, session factory, advisory-lock helpers
   logging.py           JSON logging
   models/              SQLAlchemy models (one module per domain)
-  api/                 FastAPI routers + dependencies (auth, CSRF)
-  core/security.py     password hashing, tokens, HMAC
-  services/            domain logic used by API and worker (auth, status, …)
+  api/                 FastAPI routers + dependencies (db session, cross-site guard)
+  services/            domain logic used by API and worker (status, settings, …)
   collectors/          (M3, M5) RSS/HTML/API collectors behind a common interface
   matching/            (M6) vulnerability ↔ product matching
   worker/              scheduler, leader election, run orchestration
-  cli.py               prestart (migrate + bootstrap), reset-password, worker healthcheck
+  cli.py               prestart (migrate + seed), collect, worker healthcheck
 ```
 
 ## 4. Database schema
 
 Tables marked **M1** are created in milestone 1; the others are designed now and created by the migration of the milestone that implements them (the design may still be refined then).
 
-### Identity & settings
+### Settings
 | Table | Key columns | Notes |
 | --- | --- | --- |
-| `users` **M1** | id, username (unique, case-insensitive), password_hash, role, is_active, created_at, updated_at, last_login_at, password_changed_at | role ∈ {admin}; extensible |
-| `user_sessions` **M1** | id, user_id → users, token_hash (unique), csrf_token, created_at, last_seen_at, expires_at, absolute_expires_at, ip, user_agent | rows deleted on logout / expiry |
-| `login_attempts` **M1** | id, username, ip, succeeded, attempted_at | throttling + audit; pruned periodically |
-| `app_settings` **M1** | key (pk), value (jsonb), updated_at, updated_by | runtime-editable settings |
+| `app_settings` **M1** | key (pk), value (jsonb), updated_at | runtime-editable settings |
 | `worker_heartbeats` **M1** | worker_id (pk), hostname, version, started_at, last_seen_at, is_leader | dashboard “collection status” and health |
 
 ### News (M3/M4)
@@ -323,7 +310,7 @@ Tables marked **M1** are created in milestone 1; the others are designed now and
 | --- | --- | --- |
 | `sources` | id, key (unique), name, kind (rss/atom/html/api), url, enabled, default_categories (text[]), fetch_config (jsonb), etag, last_modified, last_success_at, last_error, created_at, updated_at | the configurable source registry; seeded from `config/sources.yaml` |
 | `articles` | id, source_id, title, normalized_title, url, canonical_url (unique), published_at, collected_at, updated_at, summary, content_excerpt, categories (text[]), relevance_score (0–100), importance (low/normal/high/critical), categorisation_confidence, raw (jsonb) | dedup by canonical URL (unique) and normalised title + time window |
-| `article_user_state` | user_id, article_id (pk pair), is_read, read_at, is_bookmarked, bookmarked_at | per-user read/bookmark state |
+| `article_state` | article_id (pk), is_read, read_at, is_bookmarked, bookmarked_at | shared read/bookmark state |
 
 ### Vulnerabilities (M5/M6)
 | Table | Key columns | Notes |
@@ -342,14 +329,14 @@ Tables marked **M1** are created in milestone 1; the others are designed now and
 ### Triage (extra)
 | Table | Key columns | Notes |
 | --- | --- | --- |
-| `vulnerability_triage` | vulnerability_id (pk), status (in_progress/patched/not_affected/risk_accepted), note, snapshot (jsonb), updated_by → users, updated_at | no row = open |
-| `vulnerability_assignments` | vulnerability_id (pk), owner, ticket, updated_by → users, updated_at | index on lower(owner); no row = unassigned |
-| `patch_rollouts` | id, release, product_id → products, done_at, done_by → users, note | unique (release, product_id); row = rolled out |
+| `vulnerability_triage` | vulnerability_id (pk), status (in_progress/patched/not_affected/risk_accepted), note, snapshot (jsonb), updated_at | no row = open |
+| `vulnerability_assignments` | vulnerability_id (pk), owner, ticket, updated_at | index on lower(owner); no row = unassigned |
+| `patch_rollouts` | id, release, product_id → products, done_at, note | unique (release, product_id); row = rolled out |
 
 ### Collection (M7)
 | Table | Key columns | Notes |
 | --- | --- | --- |
-| `collection_runs` | id, trigger (scheduled/manual/catch-up), status (queued/running/succeeded/partial/failed/interrupted), requested_by, queued_at, started_at, finished_at, heartbeat_at, stats (jsonb), error_summary | also the manual-trigger queue |
+| `collection_runs` | id, trigger (scheduled/manual/catch-up), status (queued/running/succeeded/partial/failed/interrupted), queued_at, started_at, finished_at, heartbeat_at, stats (jsonb), error_summary | also the manual-trigger queue |
 | `collection_run_steps` | id, run_id, step, status, started_at, finished_at, items_seen/new/updated, error | one row per workflow step / source → failure isolation is visible |
 | `collector_state` | key (pk), value (jsonb), updated_at | incremental cursors (NVD lastMod window, MSRC month, KEV catalog version) |
 

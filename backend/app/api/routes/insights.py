@@ -9,7 +9,7 @@ from fastapi import APIRouter, HTTPException, Query, status
 from pydantic import BaseModel, Field
 from sqlalchemy import func, select
 
-from app.api.deps import CurrentUser, DbDep, SettingsDep
+from app.api.deps import DbDep, SettingsDep
 from app.models import Article, SavedView
 from app.models.insights import SAVED_VIEW_PAGES
 from app.news import ai_summary
@@ -22,7 +22,6 @@ MAX_VIEWS = 30
 
 @router.get("/api/trends")
 def get_trends(
-    _: CurrentUser,
     db: DbDep,
     settings: SettingsDep,
     days: int = Query(default=90, ge=1, le=MAX_SPAN_DAYS),
@@ -45,7 +44,6 @@ def _report(db: DbDep, settings: SettingsDep, start: date | None, end: date | No
 
 @router.get("/api/reports/summary")
 def summary_report(
-    _: CurrentUser,
     db: DbDep,
     settings: SettingsDep,
     date_from: date | None = Query(default=None, alias="from"),
@@ -56,7 +54,7 @@ def summary_report(
 
 
 @router.get("/api/reports/weekly")
-def weekly_report(_: CurrentUser, db: DbDep, settings: SettingsDep, end: date | None = None) -> dict[str, Any]:
+def weekly_report(db: DbDep, settings: SettingsDep, end: date | None = None) -> dict[str, Any]:
     return _report(db, settings, None, end)
 
 
@@ -79,8 +77,8 @@ def _clean_query(q: str) -> str:
 
 
 @router.get("/api/saved-views")
-def list_views(user: CurrentUser, db: DbDep, page: str | None = Query(default=None)) -> list[dict[str, Any]]:
-    stmt = select(SavedView).where(SavedView.user_id == user.id)
+def list_views(db: DbDep, page: str | None = Query(default=None)) -> list[dict[str, Any]]:
+    stmt = select(SavedView)
     if page:
         if page not in SAVED_VIEW_PAGES:
             raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "unknown page")
@@ -89,31 +87,29 @@ def list_views(user: CurrentUser, db: DbDep, page: str | None = Query(default=No
 
 
 @router.post("/api/saved-views", status_code=status.HTTP_201_CREATED)
-def save_view(body: SavedViewIn, user: CurrentUser, db: DbDep) -> dict[str, Any]:
+def save_view(body: SavedViewIn, db: DbDep) -> dict[str, Any]:
     name = body.name.strip()
     if not name:
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "name must not be empty")
     query = _clean_query(body.query)
-    existing = db.scalar(
-        select(SavedView).where(SavedView.user_id == user.id, SavedView.page == body.page, SavedView.name == name)
-    )
+    existing = db.scalar(select(SavedView).where(SavedView.page == body.page, SavedView.name == name))
     if existing is not None:  # same name: replace the filters
         existing.query = query
         db.commit()
         return _out(existing)
-    count = db.scalar(select(func.count()).select_from(SavedView).where(SavedView.user_id == user.id)) or 0
+    count = db.scalar(select(func.count()).select_from(SavedView)) or 0
     if count >= MAX_VIEWS:
         raise HTTPException(status.HTTP_409_CONFLICT, f"At most {MAX_VIEWS} saved views — delete one first.")
-    v = SavedView(user_id=user.id, page=body.page, name=name, query=query)
+    v = SavedView(page=body.page, name=name, query=query)
     db.add(v)
     db.commit()
     return _out(v)
 
 
 @router.delete("/api/saved-views/{view_id}", status_code=status.HTTP_204_NO_CONTENT)
-def delete_view(view_id: int, user: CurrentUser, db: DbDep) -> None:
+def delete_view(view_id: int, db: DbDep) -> None:
     v = db.get(SavedView, view_id)
-    if v is None or v.user_id != user.id:
+    if v is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Not found")
     db.delete(v)
     db.commit()
@@ -134,12 +130,12 @@ def _ai_state(db, settings) -> dict[str, Any]:  # noqa: ANN001
 
 
 @router.get("/api/ai")
-def get_ai(_: CurrentUser, db: DbDep, settings: SettingsDep) -> dict[str, Any]:
+def get_ai(db: DbDep, settings: SettingsDep) -> dict[str, Any]:
     return _ai_state(db, settings)
 
 
 @router.put("/api/ai")
-def put_ai(body: AiSwitchIn, user: CurrentUser, db: DbDep, settings: SettingsDep) -> dict[str, Any]:
-    ai_summary.save_switch(db, body.model_dump(), user.id)
+def put_ai(body: AiSwitchIn, db: DbDep, settings: SettingsDep) -> dict[str, Any]:
+    ai_summary.save_switch(db, body.model_dump())
     db.commit()
     return _ai_state(db, settings)

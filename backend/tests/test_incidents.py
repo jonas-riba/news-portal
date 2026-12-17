@@ -12,8 +12,6 @@ from app.collectors.http import Fetcher
 from app.incidents.collect import classify_news, parse_hibp, parse_ransomware_live
 from app.models import Incident, Source
 
-from .conftest import login
-
 FIX = Path(__file__).parent / "fixtures"
 NOW = datetime(2026, 12, 8, 12, 0, tzinfo=UTC)
 
@@ -124,7 +122,6 @@ def test_incident_api_filters_and_dashboard(client, db):
     _sources(db)
     enqueue_run(db, "manual")
     process_queue(_factory())
-    login(client)
     all_ = client.get("/api/incidents").json()
     assert all_["total"] > 5
     dach = client.get("/api/incidents", params={"dach": True}).json()
@@ -142,6 +139,5 @@ def test_incident_sources_do_not_feed_microsoft_news(client, db):
     _sources(db)
     enqueue_run(db, "manual")
     process_queue(_factory())
-    login(client)
     assert client.get("/api/news").json()["total"] == 0
     assert client.get("/api/news/facets").json()["sources"] == []
