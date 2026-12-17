@@ -20,6 +20,8 @@ from app.models import (
     CollectionRun,
     Incident,
     Product,
+    ServiceComponent,
+    ServiceProvider,
     Source,
     TenantItem,
     Vulnerability,
@@ -360,6 +362,30 @@ def attention(db: Session, settings: Settings, me: str | None = None, now: datet
             )
         )
 
+    # --- outside services (public status pages) ----------------------------------------------------
+    outages = db.execute(
+        select(ServiceProvider.name, ServiceComponent.name, ServiceComponent.status)
+        .join(ServiceProvider, ServiceProvider.key == ServiceComponent.provider_key)
+        .where(
+            ServiceComponent.retired.is_(False),
+            ServiceComponent.status.in_(("partial_outage", "major_outage")),
+            ServiceComponent.last_checked_at >= now - timedelta(hours=1),
+        )
+        .order_by(ServiceProvider.name, ServiceComponent.position)
+    ).all()
+    if outages:
+        names = ", ".join(f"{p} {c}" if c.lower() != p.lower() else p for p, c, _ in outages[:4])
+        items.append(
+            _item(
+                "services",
+                "critical" if any(st == "major_outage" for *_, st in outages) else "warning",
+                f"{_n(len(outages), 'service has', 'services have')} an outage",
+                names + (" …" if len(outages) > 4 else "") + " — from the providers' public status pages.",
+                len(outages),
+                "/service-status",
+            )
+        )
+
     items.sort(key=lambda i: LEVEL_ORDER[i["level"]])
     return {
         "items": items,
@@ -368,6 +394,7 @@ def attention(db: Session, settings: Settings, me: str | None = None, now: datet
             "security": exploited_new + overdue,
             "tenant": tenant_incidents,
             "news": important_unread,
+            "services": len(outages),
         },
         # the navigation hides the tenant page while no tenant is connected
         "tenant_configured": settings.microsoft_configured,

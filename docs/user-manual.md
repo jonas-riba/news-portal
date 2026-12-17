@@ -101,6 +101,7 @@ ticket or chat.
 | **Patch Tuesday** | One Microsoft monthly release: affected products and KB numbers. **Rollout checklist**: tick a product once the update is deployed; its CVEs are then marked patched (a CVE that affects several products once all are ticked). A reminder appears in *Needs attention* if the release is still incomplete after a week |
 | **Cyberattacks** | Data breaches, ransomware claims and attack reports. *DACH only* shows Switzerland, Germany and Austria. Ransomware entries are **claims by criminals, not confirmed**. One attack reported by several sources appears once; *Also reported by* links the other reports |
 | **Microsoft 365 Tenant** | Service incidents and Message center posts for your own tenant (only shown when a tenant is connected) |
+| **Service Status** | Are Microsoft 365 / Azure, NinjaOne, Huntress, Printix and Bitwarden working? Read from their public status pages every 5 minutes, with current incidents and maintenance. The **uptime** (24 h – 90 days) and the daily bars are measured by the portal from its own checks — the providers publish only the current state, so the history starts when the portal started checking. A red number in the menu = services with an outage right now |
 | **Trends** | Is the open risk going down? New vs closed per week or month |
 | **Weekly Report** | Summary for any period, for management; *Print / save as PDF* |
 

@@ -279,6 +279,21 @@ but offers no feed or public API (client-rendered app); it is not scraped.
   from the error text), quiet = no new item for 60 days. Broken sources are a warning in *Needs
   attention* and a once-a-day digest problem.
 
+### D23 — Service status and updates from the web interface
+- **Service status** (`app/servicestatus/`): the worker reads public status pages every
+  `SERVICE_STATUS_MINUTES` (no accounts, keys or tenant connection) — status.cloud.microsoft and
+  status.dev.azure.com, the Statuspage API of NinjaOne and Huntress, Bitwarden's Hund.io page (HTML +
+  Atom feed; its JSON API needs a key) and the "Printix" component of Tungsten Automation's incident.io
+  page. States are normalised (operational / maintenance / degraded / partial / major / unknown) and
+  every change is stored as a **period**; uptime and the daily bars are computed from the periods.
+  Time without a check (worker down, page unreachable) becomes `unknown` and is left out of the uptime.
+  Outages appear in *Needs attention* and as a menu badge.
+- **Updates** (`app/services/updater.py`, `scripts/self-update.sh`, `scripts/install-updater.sh`):
+  standalone VM only. The web container drops an empty request file into a shared folder; a root
+  systemd path unit on the host runs the git fast-forward and `update-standalone.sh`, and writes state,
+  commit lists and the log back (read-only mount). The container never gets the Docker socket — that
+  would equal root on the host for anyone who can reach the portal.
+
 ## 3. Module layout (backend)
 
 ```
@@ -332,6 +347,13 @@ Tables marked **M1** are created in milestone 1; the others are designed now and
 | `vulnerability_triage` | vulnerability_id (pk), status (in_progress/patched/not_affected/risk_accepted), note, snapshot (jsonb), updated_at | no row = open |
 | `vulnerability_assignments` | vulnerability_id (pk), owner, ticket, updated_at | index on lower(owner); no row = unassigned |
 | `patch_rollouts` | id, release, product_id → products, done_at, note | unique (release, product_id); row = rolled out |
+
+### Service status (D23)
+| Table | Key columns | Notes |
+| --- | --- | --- |
+| `service_providers` | key (pk), name, page_url, last_checked_at, last_success_at, error, incidents (jsonb) | incidents = the provider's current / recent list, replaced every check |
+| `service_components` | id, provider_key → service_providers, key (unique per provider), name, group_name, position, status, note, status_since, first_seen_at, last_checked_at, retired | retired = no longer listed by the provider (history kept) |
+| `service_status_periods` | id, component_id → service_components, status, started_at, ended_at | open period (ended_at NULL) = current state; kept 400 days |
 
 ### Collection (M7)
 | Table | Key columns | Notes |

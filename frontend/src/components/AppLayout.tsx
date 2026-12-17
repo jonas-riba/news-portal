@@ -1,4 +1,5 @@
 import {
+  Activity,
   Boxes,
   Building2,
   CalendarCheck,
@@ -26,13 +27,14 @@ import { useAttention } from './Attention'
 import { SearchPalette } from './SearchPalette'
 import { ThemeSwitch } from './ThemeSwitch'
 
-type BadgeKey = 'security' | 'tenant' | 'news'
+type BadgeKey = 'security' | 'tenant' | 'news' | 'services'
 
 export const NAV_GROUPS: { label: string; items: { to: string; label: string; icon: typeof Search; end?: boolean; badge?: BadgeKey }[] }[] = [
   {
     label: 'Overview',
     items: [
       { to: '/', label: 'Dashboard', icon: LayoutDashboard, end: true },
+      { to: '/service-status', label: 'Service Status', icon: Activity, badge: 'services' },
       { to: '/trends', label: 'Trends', icon: LineChart },
       { to: '/report', label: 'Weekly Report', icon: FileText },
     ],
@@ -70,6 +72,7 @@ const BADGE_HINT: Record<BadgeKey, string> = {
   security: 'exploited or overdue vulnerabilities to handle',
   tenant: 'active Microsoft 365 service incidents',
   news: 'important unread articles',
+  services: 'monitored services with an outage',
 }
 
 function NavItems({ onNavigate }: { onNavigate?: () => void }) {

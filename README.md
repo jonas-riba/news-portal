@@ -21,7 +21,9 @@ repository.
 > ([`docs/ai-summaries.md`](docs/ai-summaries.md)), with a time-frame filter (presets or custom range) on all
 > list pages, Trends and the report, a **priority view**, **owner and ticket** per CVE, cyberattack
 > duplicates merged across sources, an outside **health check** (`scripts/healthcheck.sh`), *kept current*
-> products, a Patch Tuesday **rollout checklist** and source health with advice. See [`docs/implementation-plan.md`](docs/implementation-plan.md) for what is still open.
+> products, a Patch Tuesday **rollout checklist**, source health with advice, a **Service Status** page
+> (Microsoft, NinjaOne, Huntress, Printix, Bitwarden — public status pages, portal-measured uptime) and, on a
+> standalone VM, **updates from the web interface** (Settings → Updates). See [`docs/implementation-plan.md`](docs/implementation-plan.md) for what is still open.
 
 **Start here:** [`docs/setup-guide.md`](docs/setup-guide.md) — the complete setup and operations guide
 (installation, every configuration variable, first steps, daily use, updates, backups, troubleshooting).
@@ -55,6 +57,7 @@ Docker Compose resource on branch `main`, set `POSTGRES_PASSWORD`, assign `https
 
 Without Coolify (e.g. directly on a Proxmox VM): see [`docs/deployment-standalone.md`](docs/deployment-standalone.md),
 and [`docs/https-standalone.md`](docs/https-standalone.md) for HTTPS with Caddy.
+To deploy new commits from the web interface: `sudo ./scripts/install-updater.sh` once (same doc).
 
 ## Local development
 

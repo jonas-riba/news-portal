@@ -175,6 +175,19 @@ and queue intervals) are internal defaults for the Docker setup and do not need 
 | `AI_SUMMARY_MODEL` | `claude-opus-5-5` | Claude model |
 | `AI_SUMMARIES_PER_RUN` | `20` | Cost cap: maximum articles summarised per run |
 
+### Service Status page
+
+| Variable | Default | Purpose |
+|---|---|---|
+| `SERVICE_STATUS_ENABLED` | `true` | The worker reads the public status pages of Microsoft, NinjaOne, Huntress, Printix and Bitwarden |
+| `SERVICE_STATUS_MINUTES` | `5` | Check interval (1–60). Uptime is measured from these checks |
+
+### Updates from the web interface, standalone only ([deployment-standalone.md](deployment-standalone.md))
+
+| Variable | Purpose |
+|---|---|
+| `COMPOSE_FILE=…:docker-compose.updater.yml` | Added by `sudo ./scripts/install-updater.sh`; mounts the updater folders and sets `UPDATER_DIR` |
+
 ### HTTPS with Caddy, standalone only ([https-standalone.md](https-standalone.md))
 
 | Variable | Purpose |
@@ -349,6 +362,9 @@ The script:
 2. rebuilds the image;
 3. restarts the containers;
 4. runs the database migrations automatically.
+
+Or from the browser: **Settings → Updates → Update now**, after a one-time
+`sudo ./scripts/install-updater.sh` — see [deployment-standalone.md](deployment-standalone.md#updates-from-the-web-interface-optional).
 
 The data volume is kept. If `.env` sets `COMPOSE_FILE` (HTTPS), the script uses it.
 

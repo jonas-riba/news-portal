@@ -662,7 +662,7 @@ export interface AttentionItem {
 
 export interface Attention {
   items: AttentionItem[]
-  badges: { security: number; tenant: number; news: number }
+  badges: { security: number; tenant: number; news: number; services: number }
   tenant_configured: boolean
 }
 
@@ -674,3 +674,94 @@ export interface SearchResults {
   tenant: { id: number; kind: 'issue' | 'message'; external_id: string; title: string; is_resolved: boolean }[]
   products: { id: number; name: string; enabled: boolean }[]
 }
+
+// --- outside services: public status pages, portal-measured uptime -----------------------------
+
+export type ServiceState = 'operational' | 'maintenance' | 'degraded' | 'partial_outage' | 'major_outage' | 'unknown'
+
+export interface ServiceDay {
+  date: string
+  uptime: number | null
+  worst: ServiceState | null
+  down_minutes: number
+  degraded_minutes: number
+  maintenance_minutes: number
+  unknown_minutes: number
+}
+
+export interface ServiceComponentStatus {
+  id: number
+  name: string
+  group: string | null
+  status: ServiceState
+  note: string | null
+  status_since: string
+  last_checked_at: string
+  measured_since: string
+  uptime: { '24h': number | null; '7d': number | null; '30d': number | null; '90d': number | null }
+  days: ServiceDay[]
+}
+
+export interface ServiceIncident {
+  title: string
+  status: string | null
+  impact: string | null
+  url: string | null
+  started_at: string | null
+  updated_at: string | null
+  ongoing: boolean
+  detail: string | null
+}
+
+export interface ServiceProviderStatus {
+  key: string
+  name: string
+  page_url: string
+  status: ServiceState
+  unknown_components: number
+  last_checked_at: string | null
+  last_success_at: string | null
+  error: string | null
+  incidents: ServiceIncident[]
+  components: ServiceComponentStatus[]
+}
+
+export interface ServiceStatusOverview {
+  generated_at: string
+  enabled: boolean
+  interval_minutes: number
+  providers: ServiceProviderStatus[]
+}
+
+// --- applying updates from the web interface (standalone VM) -------------------------------------
+
+export interface UpdaterCommit {
+  sha: string
+  subject: string
+  date: string | null
+}
+
+export type UpdaterStatus =
+  | { configured: false }
+  | {
+      configured: true
+      installed: boolean
+      state: 'idle' | 'checking' | 'updating'
+      requested: ('update' | 'check')[]
+      checked_at: string | null
+      check_stale: boolean
+      check_error: string | null
+      branch: string
+      current: UpdaterCommit | null
+      pending: UpdaterCommit[]
+      pending_count: number
+      last_update: {
+        started_at: string | null
+        finished_at: string | null
+        result: 'running' | 'succeeded' | 'failed' | null
+        from: string | null
+        to: string | null
+        message: string | null
+      } | null
+      log: string | null
+    }

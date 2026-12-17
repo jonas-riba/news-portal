@@ -106,7 +106,7 @@ describe('App', () => {
   it('remembers your name in this browser and uses it for "assigned to you"', async () => {
     localStorage.clear()
     const fetchMock = serve((url) =>
-      url.includes('/api/dashboard/attention') ? [200, { items: [], badges: { security: 0, tenant: 0, news: 0 }, tenant_configured: false }] : url.includes('/api/dashboard') ? [200, DASHBOARD] : [404, {}],
+      url.includes('/api/dashboard/attention') ? [200, { items: [], badges: { security: 0, tenant: 0, news: 0, services: 0 }, tenant_configured: false }] : url.includes('/api/dashboard') ? [200, DASHBOARD] : [404, {}],
     )
     const user = userEvent.setup()
     renderApp('/settings')

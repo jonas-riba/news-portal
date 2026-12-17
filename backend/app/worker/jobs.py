@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import logging
+from datetime import datetime, timedelta
+from zoneinfo import ZoneInfo
 
 from apscheduler.schedulers.base import BaseScheduler
 from apscheduler.triggers.cron import CronTrigger
@@ -11,6 +13,7 @@ from apscheduler.triggers.interval import IntervalTrigger
 from app.collection.runner import RunAlreadyActive, enqueue_run, process_queue
 from app.config import Settings
 from app.db import session_scope
+from app.servicestatus.store import check_all
 
 log = logging.getLogger(__name__)
 
@@ -44,6 +47,10 @@ def run_queue() -> None:
     process_queue()
 
 
+def service_status(minutes: int) -> None:
+    check_all(timedelta(minutes=minutes))
+
+
 def register_jobs(scheduler: BaseScheduler, settings: Settings) -> None:
     tz = settings.scheduler_timezone
     sched_log = logging.getLogger("apscheduler.scheduler")
@@ -60,3 +67,13 @@ def register_jobs(scheduler: BaseScheduler, settings: Settings) -> None:
             **common,
         )
     scheduler.add_job(run_queue, IntervalTrigger(seconds=settings.queue_poll_seconds), id="collection_queue", **common)
+    if settings.service_status_enabled:
+        minutes = settings.service_status_minutes
+        scheduler.add_job(
+            service_status,
+            IntervalTrigger(minutes=minutes),
+            args=[minutes],
+            id="service_status",
+            next_run_time=datetime.now(ZoneInfo(tz)),  # check right away after start-up, then every N minutes
+            **common,
+        )

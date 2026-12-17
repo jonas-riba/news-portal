@@ -71,6 +71,38 @@ cd ~/news-portal && ./scripts/update-standalone.sh
 
 Pulls `main`, rebuilds, restarts. The `pgdata` volume is kept; migrations run automatically.
 
+### Updates from the web interface (optional)
+
+**Settings → Updates** can show the commits on GitHub that are not deployed yet and deploy them with one
+click (**Update now**). It needs a small helper on the VM, installed once:
+
+```bash
+cd ~/news-portal
+./scripts/update-standalone.sh            # first bring the VM to the version that has this feature
+sudo ./scripts/install-updater.sh
+```
+
+How it works — the portal container gets **no** Docker socket and **no** git access:
+
+- `install-updater.sh` creates `.updater/requests/` (writable by the portal) and `.updater/status/`
+  (root-owned, mounted read-only), adds `docker-compose.updater.yml` to `COMPOSE_FILE` in `.env`, and
+  installs systemd units named after the folder (`news-portal-updater.path`, `.service`,
+  `news-portal-updater-check.timer`).
+- **Update now** leaves an empty file `update.request`. The systemd path unit starts
+  `scripts/self-update.sh` as root, which pulls `main` (git runs as the owner of the repository, with
+  its credentials), runs `update-standalone.sh --no-pull` and writes the result and the log to
+  `.updater/status/`. Only the file's *name* is read — nothing the web side writes reaches a shell.
+- The timer looks for new commits every 30 minutes (**Check for updates** does it immediately).
+- During the update the portal restarts for about a minute; the page reconnects and offers a reload.
+- If the build fails, the previous version keeps running; the card shows **failed** with the log and
+  still lists the commits as not deployed. Fix the cause (or push a fix) and click **Update now** again.
+
+Anyone who can open the portal can start an update — the same people the NetBird proxy lets in. Only
+commits on `main` of the configured remote are ever deployed.
+
+Logs: `journalctl -u news-portal-updater.service`. Remove it again with
+`sudo ./scripts/install-updater.sh --uninstall`. Not for Coolify — Coolify deploys new commits itself.
+
 ## 7. Security on the LAN
 
 - The app is served over **plain HTTP**: keep port 8000 reachable from your LAN/VPN only — do not

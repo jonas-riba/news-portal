@@ -1,10 +1,11 @@
-"""/api/health (public, for container healthchecks) and /api/system (authenticated)."""
+"""/api/health (for container healthchecks), /api/system (status) and /api/system/updater (apply updates)."""
 
 from __future__ import annotations
 
 import logging
+from typing import Literal
 
-from fastapi import APIRouter
+from fastapi import APIRouter, HTTPException
 from fastapi.responses import JSONResponse
 from sqlalchemy import func, select, text
 
@@ -13,6 +14,8 @@ from app.models import CollectionRun
 from app.models.base import utcnow
 from app.services.attention import stale_run_hours
 from app.services.status import system_status, worker_status
+from app.services.updater import UpdaterUnavailable, updater_status
+from app.services.updater import request as request_action
 
 log = logging.getLogger(__name__)
 router = APIRouter(tags=["system"])
@@ -74,3 +77,20 @@ def collection_health(db: DbDep, settings: SettingsDep) -> JSONResponse:
 @router.get("/api/system/status")
 def status(db: DbDep, settings: SettingsDep) -> dict[str, object]:
     return system_status(db, settings)
+
+
+# --- applying updates from the web interface (standalone VM, host-side updater) ------------------------
+@router.get("/api/system/updater")
+def updater(settings: SettingsDep) -> dict[str, object]:
+    return updater_status(settings.updater_dir)
+
+
+@router.post("/api/system/updater/{action}", status_code=202)
+def updater_request(action: Literal["update", "check"], settings: SettingsDep) -> dict[str, object]:
+    """Ask the host to look for new commits ("check") or to deploy them ("update"). The host picks the
+    request up within seconds; the web app restarts during an update."""
+    try:
+        request_action(settings.updater_dir, action)
+    except (UpdaterUnavailable, ValueError) as e:
+        raise HTTPException(409, str(e)) from e
+    return updater_status(settings.updater_dir)

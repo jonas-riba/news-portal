@@ -1,0 +1,103 @@
+<?xml version="1.0" encoding="utf-8"?>
+<rss version="2.0" xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:content="http://purl.org/rss/1.0/modules/content/">
+    <channel>
+        <title>Europe status</title>
+        <link>https://status.tungstencloud.com/europe</link>
+        <description>Europe status page updates</description>
+        <lastBuildDate>Thu, 17 Dec 2026 10:54:53 GMT</lastBuildDate>
+        <docs>https://validator.w3.org/feed/docs/rss2.html</docs>
+        <generator>incident.io</generator>
+        <item>
+            <title><![CDATA[Printix printing failures]]></title>
+            <link>https://status.tungstencloud.com/europe/incidents/01MA05MJS5GARX8DFJPE9JKZA6</link>
+            <guid>https://status.tungstencloud.com/europe/incidents/01MA05MJS5GARX8DFJPE9JKZA6</guid>
+            <pubDate>Wed, 16 Dec 2026 20:57:33 GMT</pubDate>
+            <description><![CDATA[<b>Status: Resolved</b><br/><br/>After a period of monitoring we can see normal service has been restored following the action taken by our team.<br/><br/><b>Affected components</b>
+          <ul>
+          <li>Printix (Operational)</li>
+          </ul>]]></description>
+            <content:encoded><![CDATA[<b>Status: Resolved</b><br/><br/>After a period of monitoring we can see normal service has been restored following the action taken by our team.<br/><br/><b>Affected components</b>
+          <ul>
+          <li>Printix (Operational)</li>
+          </ul>]]></content:encoded>
+        </item>
+<item>
+            <title><![CDATA[Azure Storage experiencing issues across multiple regions]]></title>
+            <link>https://status.tungstencloud.com/europe/incidents/01M9RH0C7ENCFQ106J0Y7S9YVB</link>
+            <guid>https://status.tungstencloud.com/europe/incidents/01M9RH0C7ENCFQ106J0Y7S9YVB</guid>
+            <pubDate>Mon, 14 Dec 2026 13:50:11 GMT</pubDate>
+            <description><![CDATA[<b>Status: Resolved</b><br/><br/>Microsoft has reported the issue has been resolved. Tungsten has not seen any lasting impact.
+
+If customers notice any concerns, please raise a ticket.<br/><br/><b>Affected components</b>
+          <ul>
+          <li>AP Essentials (Operational)</li>
+<li>Printix (Operational)</li>
+<li>TotalAgility (Operational)</li>
+          </ul>]]></description>
+            <content:encoded><![CDATA[<b>Status: Resolved</b><br/><br/>Microsoft has reported the issue has been resolved. Tungsten has not seen any lasting impact.
+
+If customers notice any concerns, please raise a ticket.<br/><br/><b>Affected components</b>
+          <ul>
+          <li>AP Essentials (Operational)</li>
+<li>Printix (Operational)</li>
+<li>TotalAgility (Operational)</li>
+          </ul>]]></content:encoded>
+        </item>
+<item>
+            <title><![CDATA[Printix service disruption]]></title>
+            <link>https://status.tungstencloud.com/europe/incidents/01M9AGKQXJVFEH0331KA14049Q</link>
+            <guid>https://status.tungstencloud.com/europe/incidents/01M9AGKQXJVFEH0331KA14049Q</guid>
+            <pubDate>Wed, 09 Dec 2026 07:47:58 GMT</pubDate>
+            <description><![CDATA[<b>Status: Resolved</b><br/><br/>We will publish a write-up of this incident on this page within 7 days.<br/><br/><b>Affected components</b>
+          <ul>
+          <li>Printix (Operational)</li>
+          </ul>]]></description>
+            <content:encoded><![CDATA[<b>Status: Resolved</b><br/><br/>We will publish a write-up of this incident on this page within 7 days.<br/><br/><b>Affected components</b>
+          <ul>
+          <li>Printix (Operational)</li>
+          </ul>]]></content:encoded>
+        </item>
+<item>
+            <title><![CDATA[Maintenance: Printix 2026.4 Deployment]]></title>
+            <link>https://status.tungstencloud.com/europe/incidents/01M61EWNVZMFXRFF882JBE08JJ</link>
+            <guid>https://status.tungstencloud.com/europe/incidents/01M61EWNVZMFXRFF882JBE08JJ</guid>
+            <pubDate>Sat, 28 Nov 2026 19:10:51 GMT</pubDate>
+            <description><![CDATA[<b>Status: Complete (Sat, 28 Nov 2026 09:00:00 GMT - Sat, 28 Nov 2026 19:10:51 GMT)</b><br/><br/>Maintenance has completed<br/><br/><b>Affected components</b>
+          <ul>
+          <li>Printix (Operational)</li>
+          </ul>]]></description>
+            <content:encoded><![CDATA[<b>Status: Complete (Sat, 28 Nov 2026 09:00:00 GMT - Sat, 28 Nov 2026 19:10:51 GMT)</b><br/><br/>Maintenance has completed<br/><br/><b>Affected components</b>
+          <ul>
+          <li>Printix (Operational)</li>
+          </ul>]]></content:encoded>
+        </item>
+<item>
+            <title><![CDATA[Maintenance: TotalAgility Cloud – Partners Dev Maintenance]]></title>
+            <link>https://status.tungstencloud.com/europe/incidents/01M9B4B0VJ39PSVQY6KH1PSXAM</link>
+            <guid>https://status.tungstencloud.com/europe/incidents/01M9B4B0VJ39PSVQY6KH1PSXAM</guid>
+            <pubDate>Tue, 15 Dec 2026 17:46:03 GMT</pubDate>
+            <description><![CDATA[<b>Status: Complete (Tue, 15 Dec 2026 15:00:00 GMT - Tue, 15 Dec 2026 17:46:03 GMT)</b><br/><br/>Maintenance is complete<br/><br/><b>Affected components</b>
+          <ul>
+          <li>TotalAgility (Operational)</li>
+          </ul>]]></description>
+            <content:encoded><![CDATA[<b>Status: Complete (Tue, 15 Dec 2026 15:00:00 GMT - Tue, 15 Dec 2026 17:46:03 GMT)</b><br/><br/>Maintenance is complete<br/><br/><b>Affected components</b>
+          <ul>
+          <li>TotalAgility (Operational)</li>
+          </ul>]]></content:encoded>
+        </item>
+<item>
+            <title><![CDATA[Maintenance: Scheduled maintenance - Tungsten e-invoice Network]]></title>
+            <link>https://status.tungstencloud.com/europe/incidents/01M9X1KMG8REZGDZT4QDQN1AKQ</link>
+            <guid>https://status.tungstencloud.com/europe/incidents/01M9X1KMG8REZGDZT4QDQN1AKQ</guid>
+            <pubDate>Tue, 15 Dec 2026 17:30:00 GMT</pubDate>
+            <description><![CDATA[<b>Status: Complete (Tue, 15 Dec 2026 17:00:00 GMT - Tue, 15 Dec 2026 17:30:00 GMT)</b><br/><br/>Maintenance has completed<br/><br/><b>Affected components</b>
+          <ul>
+          <li>eInvoice Network (Operational)</li>
+          </ul>]]></description>
+            <content:encoded><![CDATA[<b>Status: Complete (Tue, 15 Dec 2026 17:00:00 GMT - Tue, 15 Dec 2026 17:30:00 GMT)</b><br/><br/>Maintenance has completed<br/><br/><b>Affected components</b>
+          <ul>
+          <li>eInvoice Network (Operational)</li>
+          </ul>]]></content:encoded>
+        </item>
+    </channel>
+</rss>

@@ -1,0 +1,11 @@
+# Overlay for the host-side updater (standalone VM only) — added to COMPOSE_FILE in .env by
+#   sudo ./scripts/install-updater.sh
+# The portal may leave a request in .updater/requests and reads the results from .updater/status (read-only).
+# It gets no Docker socket and no git access: the update itself runs on the host (scripts/self-update.sh).
+services:
+  web:
+    environment:
+      UPDATER_DIR: /app/updater
+    volumes:
+      - ./.updater/requests:/app/updater/requests
+      - ./.updater/status:/app/updater/status:ro

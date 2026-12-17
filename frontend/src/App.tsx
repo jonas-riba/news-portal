@@ -15,6 +15,7 @@ const PatchTuesdayPage = page(() => import('@/pages/PatchTuesdayPage'), 'PatchTu
 const ProductsPage = page(() => import('@/pages/ProductsPage'), 'ProductsPage')
 const IncidentsPage = page(() => import('@/pages/IncidentsPage'), 'IncidentsPage')
 const TenantPage = page(() => import('@/pages/TenantPage'), 'TenantPage')
+const ServiceStatusPage = page(() => import('@/pages/ServiceStatusPage'), 'ServiceStatusPage')
 const TrendsPage = page(() => import('@/pages/TrendsPage'), 'TrendsPage')
 const ReportPage = page(() => import('@/pages/ReportPage'), 'ReportPage')
 const SourcesPage = page(() => import('@/pages/SourcesPage'), 'SourcesPage')
@@ -46,6 +47,7 @@ const routes: { path: string; element: ReactNode }[] = [
   { path: '/products', element: <ProductsPage /> },
   { path: '/cyberattacks', element: <IncidentsPage /> },
   { path: '/tenant', element: <TenantPage /> },
+  { path: '/service-status', element: <ServiceStatusPage /> },
   { path: '/trends', element: <TrendsPage /> },
   { path: '/report', element: <ReportPage /> },
   { path: '/sources', element: <SourcesPage /> },

@@ -56,6 +56,13 @@ class Settings(BaseSettings):
     queue_poll_seconds: int = Field(default=20, ge=5, le=300)
     worker_heartbeat_seconds: int = 30
 
+    # Service status page (public status pages of Microsoft, NinjaOne, Huntress, Printix, Bitwarden)
+    service_status_enabled: bool = True
+    service_status_minutes: int = Field(default=5, ge=1, le=60)
+    # Standalone VM only: folder shared with the host-side updater (scripts/install-updater.sh). Unset = the
+    # "Apply update" feature is off (Coolify deploys by itself).
+    updater_dir: Path | None = None
+
     # Vulnerability intelligence
     nvd_api_key: SecretStr | None = None
     msrc_months: int = Field(default=3, ge=1, le=24)

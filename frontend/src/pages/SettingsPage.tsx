@@ -4,6 +4,7 @@ import { type FormEvent, type ReactNode, useState } from 'react'
 import { NotificationsCard } from '@/components/NotificationsCard'
 import { SlaCard } from '@/components/SlaCard'
 import { TenantCard } from '@/components/TenantCard'
+import { UpdatesCard } from '@/components/UpdatesCard'
 import { AiCard } from '@/components/AiCard'
 import { BackupCard, RetentionCard } from '@/components/MaintenanceCards'
 import { PageHeader } from '@/components/common'
@@ -82,7 +83,7 @@ export function SettingsPage() {
     <>
       <PageHeader
         title="Settings"
-        description="Your name, schedule, notifications and system health."
+        description="Your name, schedule, notifications, system health and updates."
         actions={
           <Button variant="outline" size="sm" onClick={() => void status.refetch()} disabled={status.isFetching}>
             <RefreshCw className={status.isFetching ? 'animate-spin' : undefined} /> Refresh
@@ -145,6 +146,8 @@ export function SettingsPage() {
             <Row label="Environment">{s?.environment ?? '—'}</Row>
           </CardContent>
         </Card>
+
+        <UpdatesCard />
       </div>
       {s && !s.worker.online && (
         <Alert variant="info">

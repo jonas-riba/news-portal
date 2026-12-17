@@ -40,6 +40,8 @@ os.environ.update(
         "LOG_LEVEL": "WARNING",
         "STATIC_DIR": tempfile.mkdtemp(prefix="mip-static-"),
         "WORKER_HEARTBEAT_FILE": os.path.join(tempfile.mkdtemp(prefix="mip-hb-"), "hb"),
+        # The worker tests start a real scheduler: never reach out to public status pages from tests.
+        "SERVICE_STATUS_ENABLED": "false",
     }
 )
 
@@ -75,6 +77,9 @@ TABLES = [
     "vulnerability_triage",
     "tenant_items",
     "device_exposure",
+    "service_providers",
+    "service_components",
+    "service_status_periods",
 ]
 
 

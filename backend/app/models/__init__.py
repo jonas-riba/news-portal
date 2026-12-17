@@ -5,6 +5,7 @@ from app.models.collection import CollectionRun, CollectionRunStep
 from app.models.incidents import Incident
 from app.models.insights import MetricSnapshot, SavedView
 from app.models.news import Article, ArticleState, Source
+from app.models.service_status import ServiceComponent, ServiceProvider, ServiceStatusPeriod
 from app.models.system import AppSetting, WorkerHeartbeat
 from app.models.tenant import DeviceExposure, TenantItem
 from app.models.vuln import (
@@ -32,6 +33,9 @@ __all__ = [
     "MetricSnapshot",
     "Product",
     "SavedView",
+    "ServiceComponent",
+    "ServiceProvider",
+    "ServiceStatusPeriod",
     "Source",
     "TenantItem",
     "Vulnerability",

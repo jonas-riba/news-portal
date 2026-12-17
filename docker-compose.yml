@@ -44,6 +44,8 @@ services:
       ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
       AI_SUMMARY_MODEL: ${AI_SUMMARY_MODEL:-claude-opus-5-5}
       AI_SUMMARIES_PER_RUN: ${AI_SUMMARIES_PER_RUN:-20}
+      SERVICE_STATUS_ENABLED: ${SERVICE_STATUS_ENABLED:-true}
+      SERVICE_STATUS_MINUTES: ${SERVICE_STATUS_MINUTES:-5}
     depends_on:
       db:
         condition: service_healthy
@@ -95,6 +97,8 @@ services:
       ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
       AI_SUMMARY_MODEL: ${AI_SUMMARY_MODEL:-claude-opus-5-5}
       AI_SUMMARIES_PER_RUN: ${AI_SUMMARIES_PER_RUN:-20}
+      SERVICE_STATUS_ENABLED: ${SERVICE_STATUS_ENABLED:-true}
+      SERVICE_STATUS_MINUTES: ${SERVICE_STATUS_MINUTES:-5}
     depends_on:
       db:
         condition: service_healthy
